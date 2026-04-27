@@ -18,15 +18,15 @@ function buildBatchPrompt(
   existingCharacters: Character[],
   existingRelations: Relation[]
 ): string {
-  // 格式化已有上下文
+  // 格式化已有上下文（包含别名信息）
   const ctxHeader = existingCharacters.length > 0 || existingRelations.length > 0
     ? `=== 已分析过的小说前文人物关系 ===
 
-已有主要人物：
-${existingCharacters.map(c => `• ${c.name}（${c.role}）`).join('\n') || '暂无'}
+已有主要人物（含别名）：
+${existingCharacters.map(c => `• ${c.name}（${c.role}）${c.aliases && c.aliases.length > 0 ? `，别名：${c.aliases.join('/')}` : ''}`).join('\n') || '暂无'}
 
 已有主要关系：
-${existingRelations.map(r => `• ${r.from} --[${r.type}, 强度${r.strength}]--> ${r.to}（${r.summary}）`).join('\n') || '暂无'}
+${existingRelations.map(r => `• ${r.from} ↔ ${r.to}：${r.type}（强度${r.strength}，${r.summary}）`).join('\n') || '暂无'}
 
 === 以上是前文已知信息，以下是要分析的新章节 ===
 
@@ -51,23 +51,50 @@ ${chapterTexts}
       "chapterIndex": 章节索引,
       "chapterTitle": "章节标题",
       "characters": [
-        {"name": "人物姓名", "role": "主角/配角/反派/龙套等"}
+        {
+          "name": "人物主要称呼（全书统一）",
+          "aliases": ["别名1", "别名2", "称呼变体"],
+          "role": "主角/配角/反派/龙套等"
+        }
       ],
       "relations": [
-        {"from": "人物A", "to": "人物B", "type": "关系类型", "strength": 1-5, "summary": "关系描述"}
+        {
+          "from": "人物A主要称呼",
+          "to": "人物B主要称呼",
+          "type": "关系类型（如：朋友、敌人、师徒、恋人、父子等）",
+          "strength": 1-5,
+          "summary": "一句话描述关系"
+        }
       ],
-      "chapter_summary": "一句话概括"
+      "chapter_summary": "一句话概括本章"
     }
   ]
 }
 
-要求：
-1. 只输出 JSON，不要其他解释文字
-2. 如果某章中没有新人物或新关系，对应字段留空数组
-3. 同一人物在不同章节出现时，保持名字一致
-4. 如果前文已有人物在本批次中再次出现，也要在本批结果中列出（保持关系连续性）
-5. 关系 strength 用 1-5 表示，5 最紧密
-6. chapterIndex 必须与输入中的 index 完全一致`;
+⚠️ 重要要求：
+
+1. **人物名统一**：
+   - 同一人物在不同章节可能用不同称呼（如"张三"、"三哥"、"老张"、"三爷"）
+   - 必须识别这些是同一人物，使用统一的"主要称呼"作为 name
+   - 将其他称呼/别名都记录在 aliases 数组中
+   - 查看前文已有的人物列表，如果本章节出现的称呼可能是已有人物的别名，必须匹配到已有人物
+
+2. **关系去重**：
+   - 同一关系只记录一次，不要重复
+   - 关系方向不重要（A和B是朋友，只用记录一次，不需要再记录B和A是朋友）
+   - 如果前文已有该关系，且关系没变化，则不重复记录
+
+3. **输出格式**：
+   - 只输出 JSON，不要其他解释文字
+   - 如果某章中没有新人物或新关系，对应字段留空数组
+   - chapterIndex 必须与输入中的 index 完全一致
+
+4. **关系强度**：
+   - 1：陌生人/萍水相逢
+   - 2：认识/普通关系
+   - 3：朋友/同事
+   - 4：密友/亲人
+   - 5：至亲/生死之交`;
 }
 
 // 分析一批章节
@@ -87,14 +114,14 @@ async function analyzeBatch(
     messages: [
       {
         role: 'system',
-        content: '你是一个专业的小说分析助手，擅长批量提取人物和关系信息。请严格按照要求的 JSON 格式输出。'
+        content: '你是一个专业的小说分析助手，擅长批量提取人物和关系信息。特别注意识别人物的不同称呼/别名，确保同一人物在不同章节使用统一的主名。请严格按照要求的 JSON 格式输出。'
       },
       {
         role: 'user',
         content: prompt
       }
     ],
-    temperature: 0.3,
+    temperature: 0.2,
     max_tokens: 8000
   });
 
@@ -125,8 +152,18 @@ async function analyzeBatch(
   return parsed.chapters.map((ch: any) => ({
     chapterIndex: ch.chapterIndex ?? chapters.find(c => c.title === ch.chapterTitle)?.index ?? 0,
     chapterTitle: ch.chapterTitle || '',
-    characters: ch.characters || [],
-    relations: ch.relations || [],
+    characters: (ch.characters || []).map((c: any) => ({
+      name: c.name,
+      role: c.role,
+      aliases: c.aliases || []
+    })),
+    relations: (ch.relations || []).map((r: any) => ({
+      from: r.from,
+      to: r.to,
+      type: r.type,
+      strength: r.strength,
+      summary: r.summary
+    })),
     chapter_summary: ch.chapter_summary || ''
   }));
 }
@@ -176,6 +213,84 @@ function divideIntoBatches(
   return batches;
 }
 
+// 人物名规范化（通过别名匹配）
+function normalizeCharacterName(
+  name: string,
+  allCharacters: Map<string, Character>
+): string {
+  // 直接匹配
+  if (allCharacters.has(name)) {
+    return name;
+  }
+
+  // 别名匹配
+  for (const [mainName, char] of allCharacters.entries()) {
+    if (char.aliases && char.aliases.includes(name)) {
+      return mainName;
+    }
+  }
+
+  // 模糊匹配（处理"XX哥"、"老X"等称呼模式）
+  for (const [mainName, char] of allCharacters.entries()) {
+    // 如果别名中有类似的称呼，尝试匹配
+    if (char.aliases) {
+      for (const alias of char.aliases) {
+        // 简单的相似度检查
+        if (name.includes(alias) || alias.includes(name)) {
+          return mainName;
+        }
+      }
+    }
+  }
+
+  return name; // 没找到匹配，返回原名
+}
+
+// 合并人物（处理别名）
+function mergeCharacter(
+  existing: Character,
+  newChar: Character
+): Character {
+  const mergedAliases = new Set(existing.aliases || []);
+
+  // 添加新别名
+  if (newChar.aliases) {
+    for (const alias of newChar.aliases) {
+      mergedAliases.add(alias);
+    }
+  }
+
+  // 如果新人物的名字不是主名，可能是别名
+  if (newChar.name !== existing.name) {
+    mergedAliases.add(newChar.name);
+  }
+
+  // 更新角色（取更重要的一个）
+  const rolePriority: Record<string, number> = {
+    '主角': 5,
+    '配角': 4,
+    '反派': 3,
+    '龙套': 2,
+    '其他': 1
+  };
+  const existingPriority = rolePriority[existing.role] || 1;
+  const newPriority = rolePriority[newChar.role] || 1;
+  const role = newPriority > existingPriority ? newChar.role : existing.role;
+
+  return {
+    name: existing.name,
+    role,
+    aliases: Array.from(mergedAliases)
+  };
+}
+
+// 关系去重 key（双向）
+function getRelationKey(from: string, to: string, type: string): string {
+  // 按字母顺序排序，确保 A-B 和 B-A 生成相同的 key
+  const sortedNames = [from, to].sort();
+  return `${sortedNames[0]}-${sortedNames[1]}-${type}`;
+}
+
 // 批量分析章节（动态批次 + 增量上下文）
 export async function analyzeChapters(
   chapters: { title: string; content: string; index: number }[],
@@ -211,20 +326,44 @@ export async function analyzeChapters(
 
       // 合并结果
       for (const result of batchResults) {
-        results.push(result);
+        // 规范化人物名
+        const normalizedChars = result.characters.map(char => ({
+          ...char,
+          name: normalizeCharacterName(char.name, allCharacters)
+        }));
 
-        // 更新人物
-        for (const char of result.characters) {
-          if (!allCharacters.has(char.name)) {
+        // 规范化关系中的人物名
+        const normalizedRels = result.relations.map(rel => ({
+          ...rel,
+          from: normalizeCharacterName(rel.from, allCharacters),
+          to: normalizeCharacterName(rel.to, allCharacters)
+        }));
+
+        results.push({
+          ...result,
+          characters: normalizedChars,
+          relations: normalizedRels
+        });
+
+        // 更新人物（合并别名）
+        for (const char of normalizedChars) {
+          if (allCharacters.has(char.name)) {
+            const existing = allCharacters.get(char.name)!;
+            allCharacters.set(char.name, mergeCharacter(existing, char));
+          } else {
             allCharacters.set(char.name, char);
           }
         }
 
-        // 更新关系
-        for (const rel of result.relations) {
-          const key = `${rel.from}-${rel.to}-${rel.type}`;
+        // 更新关系（双向去重）
+        for (const rel of normalizedRels) {
+          const key = getRelationKey(rel.from, rel.to, rel.type);
           if (!allRelations.has(key)) {
             allRelations.set(key, rel);
+          } else {
+            // 已存在，更新强度（取最大）
+            const existing = allRelations.get(key)!;
+            existing.strength = Math.max(existing.strength, rel.strength);
           }
         }
       }
@@ -268,11 +407,25 @@ export function buildBookData(
   analyses: ChapterAnalysis[]
 ): BookData {
   const allCharacters = new Map<string, Character>();
+  const allRelations = new Map<string, Relation>();
 
   for (const analysis of analyses) {
     for (const char of analysis.characters) {
-      if (!allCharacters.has(char.name)) {
+      if (allCharacters.has(char.name)) {
+        const existing = allCharacters.get(char.name)!;
+        allCharacters.set(char.name, mergeCharacter(existing, char));
+      } else {
         allCharacters.set(char.name, char);
+      }
+    }
+
+    for (const rel of analysis.relations) {
+      const key = getRelationKey(rel.from, rel.to, rel.type);
+      if (!allRelations.has(key)) {
+        allRelations.set(key, rel);
+      } else {
+        const existing = allRelations.get(key)!;
+        existing.strength = Math.max(existing.strength, rel.strength);
       }
     }
   }
@@ -300,13 +453,16 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
     const chapter = bookData.chapters[i];
 
     for (const char of chapter.characters) {
-      if (!characters.has(char.name)) {
+      if (characters.has(char.name)) {
+        const existing = characters.get(char.name)!;
+        characters.set(char.name, mergeCharacter(existing, char));
+      } else {
         characters.set(char.name, char);
       }
     }
 
     for (const rel of chapter.relations) {
-      const key = `${rel.from}-${rel.to}-${rel.type}`;
+      const key = getRelationKey(rel.from, rel.to, rel.type);
       if (relationMap.has(key)) {
         const existing = relationMap.get(key)!;
         existing.strength = Math.max(existing.strength, rel.strength);

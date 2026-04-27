@@ -1,6 +1,7 @@
 export interface Character {
   name: string;
   role: string;
+  aliases?: string[];
 }
 
 export interface Relation {
