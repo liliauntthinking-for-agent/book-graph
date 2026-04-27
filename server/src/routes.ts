@@ -73,31 +73,60 @@ function loadBookData(bookId: string): BookData | null {
   };
 }
 
-// 上传并分析文件
+// 上传并分析文件（SSE 实时推送进度）
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: '没有上传文件' });
     }
 
+    // 设置 SSE headers
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+
+    const sendEvent = (event: string, data: any) => {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
     const filePath = req.file.path;
     const bookId = uuidv4();
 
-    console.log(`开始解析文件: ${req.file.originalname}`);
+    sendEvent('progress', { stage: 'parsing', message: '正在解析文件结构...' });
 
     // 解析书籍
     const { title, chapters } = await parseBook(filePath);
 
-    console.log(`解析完成: ${title}, 共 ${chapters.length} 章`);
+    sendEvent('progress', {
+      stage: 'parsed',
+      message: `解析完成，共 ${chapters.length} 章`,
+      title,
+      totalChapters: chapters.length
+    });
 
     // 限制只分析前 100 章（测试用）
     const chaptersToAnalyze = chapters.slice(0, 100);
-    console.log(`将分析前 ${chaptersToAnalyze.length} 章`);
 
-    // 开始分析
-    const analyses = await analyzeChapters(chaptersToAnalyze, (current, total) => {
-      console.log(`分析进度: ${current}/${total}`);
+    sendEvent('progress', {
+      stage: 'analyzing',
+      message: `开始分析前 ${chaptersToAnalyze.length} 章...`,
+      total: chaptersToAnalyze.length
     });
+
+    // 开始分析，实时推送进度
+    const analyses = await analyzeChapters(chaptersToAnalyze, (current, total, batchNum, totalBatches) => {
+      sendEvent('progress', {
+        stage: 'analyzing',
+        message: `正在分析第 ${current}-${Math.min(current + 9, total)} 章...`,
+        current,
+        total,
+        batchNum,
+        totalBatches
+      });
+    });
+
+    sendEvent('progress', { stage: 'building', message: '正在构建人物图谱...' });
 
     // 构建书籍数据
     const bookData = buildBookData(bookId, title, analyses);
@@ -109,18 +138,21 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     // 删除上传的文件
     fs.unlinkSync(filePath);
 
-    res.json({
+    sendEvent('complete', {
       success: true,
       bookId,
       title,
-      totalChapters: chapters.length
+      totalChapters: chapters.length,
+      analyzedChapters: chaptersToAnalyze.length,
+      characterCount: bookData.allCharacters.size
     });
+
+    res.end();
   } catch (error) {
     console.error('上传处理失败:', error);
-    res.status(500).json({
-      error: '处理文件失败',
-      message: error instanceof Error ? error.message : '未知错误'
-    });
+    const errorMsg = error instanceof Error ? error.message : '未知错误';
+    res.write(`event: error\ndata: ${JSON.stringify({ error: errorMsg })}\n\n`);
+    res.end();
   }
 });
 

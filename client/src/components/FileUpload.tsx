@@ -9,6 +9,7 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -24,7 +25,7 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     setIsDragging(false)
-    
+
     const files = e.dataTransfer.files
     if (files.length > 0) {
       handleFile(files[0])
@@ -42,7 +43,7 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
     // Validate file type
     const allowedTypes = ['.epub', '.txt']
     const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
-    
+
     if (!allowedTypes.includes(fileExt)) {
       setError('只支持 EPUB 和 TXT 格式的文件')
       return
@@ -56,40 +57,86 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
 
     setIsUploading(true)
     setUploadProgress(0)
+    setStatusMessage('准备上传...')
     setError(null)
 
     try {
       const formData = new FormData()
       formData.append('file', file)
 
-      // Simulate progress
-      const progressInterval = setInterval(() => {
-        setUploadProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval)
-            return 90
-          }
-          return prev + 10
-        })
-      }, 500)
-
+      // 使用 fetch 发送请求，手动处理 SSE
       const response = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       })
 
-      clearInterval(progressInterval)
-      setUploadProgress(100)
+      const reader = response.body?.getReader()
+      const decoder = new TextDecoder()
 
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.message || '上传失败')
+      if (!reader) {
+        throw new Error('无法读取响应')
       }
 
-      const data: UploadResponse = await response.json()
-      
-      if (data.success) {
-        onUploadSuccess(data.bookId, data.title, data.totalChapters)
+      let buffer = ''
+      let resultData: UploadResponse | null = null
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true })
+
+        // 解析 SSE 事件
+        const events = buffer.split('\n\n')
+        buffer = events.pop() || ''
+
+        for (const event of events) {
+          if (!event.trim()) continue
+
+          const eventMatch = event.match(/^event:\s*(.+)$/m)
+          const dataMatch = event.match(/^data:\s*(.+)$/m)
+
+          if (eventMatch && dataMatch) {
+            const eventType = eventMatch[1].trim()
+            const dataStr = dataMatch[1].trim()
+
+            try {
+              const data = JSON.parse(dataStr)
+
+              if (eventType === 'progress') {
+                // 更新进度和状态消息
+                if (data.total && data.current) {
+                  const progress = Math.round((data.current / data.total) * 100)
+                  setUploadProgress(progress)
+                } else if (data.stage === 'parsing') {
+                  setUploadProgress(5)
+                } else if (data.stage === 'parsed') {
+                  setUploadProgress(10)
+                } else if (data.stage === 'building') {
+                  setUploadProgress(95)
+                }
+
+                setStatusMessage(data.message || '')
+              } else if (eventType === 'complete') {
+                setUploadProgress(100)
+                setStatusMessage('分析完成！')
+                resultData = data
+              } else if (eventType === 'error') {
+                throw new Error(data.error || '分析失败')
+              }
+            } catch (e) {
+              if (e instanceof Error && e.message !== '分析失败') {
+                console.error('解析 SSE 数据失败:', e)
+              } else {
+                throw e
+              }
+            }
+          }
+        }
+      }
+
+      if (resultData && resultData.success) {
+        onUploadSuccess(resultData.bookId, resultData.title, resultData.totalChapters)
       } else {
         throw new Error('上传失败')
       }
@@ -97,6 +144,7 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
       setError(err instanceof Error ? err.message : '上传过程中发生错误')
       setIsUploading(false)
       setUploadProgress(0)
+      setStatusMessage('')
     }
   }
 
@@ -109,8 +157,8 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
         className={`
           relative border-2 border-dashed rounded-xl p-12 text-center
           transition-all duration-200 ease-in-out
-          ${isDragging 
-            ? 'border-primary-500 bg-primary-50' 
+          ${isDragging
+            ? 'border-primary-500 bg-primary-50'
             : 'border-gray-300 hover:border-gray-400 bg-gray-50'
           }
           ${isUploading ? 'pointer-events-none' : ''}
@@ -136,14 +184,18 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
         {/* Upload Text */}
         <div className="space-y-2">
           <h3 className="text-lg font-semibold text-gray-800">
-            {isUploading ? '正在上传...' : '拖放文件到此处'}
+            {isUploading ? statusMessage : '拖放文件到此处'}
           </h3>
-          <p className="text-sm text-gray-500">
-            或者点击选择文件
-          </p>
-          <p className="text-xs text-gray-400">
-            支持 EPUB、TXT 格式，最大 50MB
-          </p>
+          {!isUploading && (
+            <>
+              <p className="text-sm text-gray-500">
+                或者点击选择文件
+              </p>
+              <p className="text-xs text-gray-400">
+                支持 EPUB、TXT 格式，最大 50MB
+              </p>
+            </>
+          )}
         </div>
 
         {/* File Input */}

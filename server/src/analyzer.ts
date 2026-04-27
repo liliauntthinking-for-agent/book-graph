@@ -129,7 +129,7 @@ async function analyzeBatch(
 // 批量分析章节（按批次 + 增量上下文）
 export async function analyzeChapters(
   chapters: { title: string; content: string; index: number }[],
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number, batchNum: number, totalBatches: number) => void
 ): Promise<ChapterAnalysis[]> {
   const results: ChapterAnalysis[] = [];
   const allCharacters = new Map<string, Character>();
@@ -189,7 +189,7 @@ export async function analyzeChapters(
     }
 
     if (onProgress) {
-      onProgress(end, chapters.length);
+      onProgress(end, chapters.length, batch + 1, totalBatches);
     }
 
     // 批次间延迟，避免速率限制
