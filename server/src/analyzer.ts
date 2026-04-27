@@ -9,8 +9,8 @@ const openai = new OpenAI({
 
 const MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
 
-// 每批最大字符数（约 15000 字符 ≈ 25000 tokens，确保输出不被截断）
-const MAX_BATCH_CHARS = 15000;
+// 每批最大字符数
+const MAX_BATCH_CHARS = 50000;
 
 // 用 AI 从文件开头提取书名
 export async function extractBookTitle(content: string): Promise<string> {
@@ -84,20 +84,70 @@ ${existingRelations.map(r => `• ${r.from} ↔ ${r.to}：${r.type}（强度${r.
     `--- 第${c.index}章：${c.title} ---\n${c.content}`
   ).join('\n\n');
 
-  return `${ctxHeader}请分析以下 ${chapters.length} 章小说内容，提取人物和关系。
+  return `${ctxHeader}请分析以下 ${chapters.length} 章小说内容，提取人物和关系信息。
 
 章节内容：
+
 ${chapterTexts}
 
-输出 JSON 格式（精简版，不要输出完整示例）：
-{"chapters":[{"chapterIndex":数字,"chapterTitle":"标题","characters":[{"name":"主名","aliases":["别名"],"role":"角色","description":"简介(50字以内)"}],"relations":[{"from":"A","to":"B","type":"关系","strength":1-5}],"chapter_summary":"概括"}]}
+请输出以下 JSON 格式的分析结果：
+{
+  "chapters": [
+    {
+      "chapterIndex": 章节索引,
+      "chapterTitle": "章节标题",
+      "characters": [
+        {
+          "name": "人物主要称呼（全书统一）",
+          "aliases": ["别名1", "别名2", "称呼变体"],
+          "role": "主角/配角/反派/龙套等",
+          "description": "基于本章内容的人物简介（外貌、身份、性格、背景等已知信息，随章节动态更新）"
+        }
+      ],
+      "relations": [
+        {
+          "from": "人物A主要称呼",
+          "to": "人物B主要称呼",
+          "type": "关系类型（如：朋友、敌人、师徒、恋人、父子等）",
+          "strength": 1-5,
+          "summary": "一句话描述关系"
+        }
+      ],
+      "chapter_summary": "一句话概括本章"
+    }
+  ]
+}
 
-重要要求：
-1. 同一人物不同称呼统一到主名，别名放 aliases
-2. 简介控制在50字以内，只写关键信息
-3. 关系不重复，A↔B只记录一次
-4. 简介随章节累积更新
-5. 只输出JSON，无其他文字`;
+⚠️ 重要要求：
+
+1. **人物名统一**：
+   - 同一人物在不同章节可能用不同称呼（如"张三"、"三哥"、"老张"、"三爷"）
+   - 必须识别这些是同一人物，使用统一的"主要称呼"作为 name
+   - 将其他称呼/别名都记录在 aliases 数组中
+   - 查看前文已有的人物列表，如果本章节出现的称呼可能是已有人物的别名，必须匹配到已有人物
+
+2. **人物简介动态更新**：
+   - 每次人物出现时，基于当前章节内容更新其简介
+   - 简介应包含：外貌特征、身份背景、性格特点、已知经历等
+   - 随着章节推进，简介会不断丰富（新信息追加到已有简介后）
+   - 格式示例："二十岁青年，身材高大，性格沉稳。原是某家族少爷..."
+
+3. **关系去重**：
+   - 同一关系只记录一次，不要重复
+   - 关系方向不重要（A和B是朋友，只用记录一次，不需要再记录B和A是朋友）
+   - 如果前文已有该关系，且关系没变化，则不重复记录
+
+4. **输出格式**：
+   - 只输出 JSON，不要其他解释文字
+   - 如果某章中没有新人物或新关系，对应字段留空数组
+   - chapterIndex 必须与输入中的 index 完全一致
+
+5. **关系强度**：
+   - 1：陌生人/萍水相逢
+   - 2：认识/普通关系
+   - 3：朋友/同事
+   - 4：密友/亲人
+   - 5：至亲/生死之交`;
 }
 
 // 修复截断的 JSON（尝试补全缺失的括号和数组结束符）
@@ -180,8 +230,7 @@ async function analyzeBatch(
         content: prompt
       }
     ],
-    temperature: 0.2,
-    max_tokens: 6000
+    temperature: 0.2
   });
 
   const content = response.choices[0]?.message?.content || '';
