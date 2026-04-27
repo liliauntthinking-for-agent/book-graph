@@ -141,6 +141,7 @@ ${chapterTexts}
    - 只输出 JSON，不要其他解释文字
    - 如果某章中没有新人物或新关系，对应字段留空数组
    - chapterIndex 必须与输入中的 index 完全一致
+   - **字符串内不要使用英文双引号 "，改用中文引号「」或单引号**
 
 5. **关系强度**：
    - 1：陌生人/萍水相逢
@@ -150,9 +151,73 @@ ${chapterTexts}
    - 5：至亲/生死之交`;
 }
 
+// 修复字符串内的未转义双引号
+function fixUnescapedQuotes(jsonStr: string): string {
+  // 尝试将字符串内部的未转义双引号替换为转义的双引号
+  let result = '';
+  let inString = false;
+  let escapeNext = false;
+
+  for (let i = 0; i < jsonStr.length; i++) {
+    const char = jsonStr[i];
+    const nextChar = jsonStr[i + 1] || '';
+
+    if (escapeNext) {
+      result += char;
+      escapeNext = false;
+      continue;
+    }
+
+    if (char === '\\' && inString) {
+      result += char;
+      escapeNext = true;
+      continue;
+    }
+
+    if (char === '"') {
+      if (!inString) {
+        // 开始字符串
+        inString = true;
+        result += char;
+      } else {
+        // 检查后面是否是JSON结构字符（逗号、冒号、换行、结束括号、空白）
+        const isStructChar = /[,:\n\r\}\]\s]/.test(nextChar) || nextChar === '';
+        if (isStructChar) {
+          // 正常的字符串结束
+          inString = false;
+          result += char;
+        } else {
+          // 内容内的双引号，转义为 \"
+          result += '\\"';
+        }
+      }
+      continue;
+    }
+
+    result += char;
+  }
+
+  return result;
+}
+
 // 修复截断的 JSON（尝试补全缺失的括号和数组结束符）
 function repairTruncatedJson(jsonStr: string): string {
   let repaired = jsonStr.trim();
+
+  // 先尝试修复未转义双引号
+  try {
+    JSON.parse(repaired);
+  } catch (e) {
+    // 解析失败，可能是引号问题
+    const fixed = fixUnescapedQuotes(repaired);
+    try {
+      JSON.parse(fixed);
+      console.log(`JSON 修复: 已修复字符串内的未转义双引号`);
+      return fixed;
+    } catch (e2) {
+      // 引号修复无效，继续原有逻辑
+    }
+  }
 
   // 计算未闭合的括号数量
   let braceCount = 0;
