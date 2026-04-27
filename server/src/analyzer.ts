@@ -134,8 +134,11 @@ export async function analyzeChapters(
   const results: ChapterAnalysis[] = [];
   const allCharacters = new Map<string, Character>();
   const allRelations = new Map<string, Relation>();
+  const errors: string[] = [];
 
   const totalBatches = Math.ceil(chapters.length / BATCH_SIZE);
+  const MAX_FAILURES = 3; // 最大连续失败次数
+  let consecutiveFailures = 0;
 
   for (let batch = 0; batch < totalBatches; batch++) {
     const start = batch * BATCH_SIZE;
@@ -171,10 +174,18 @@ export async function analyzeChapters(
         }
       }
 
+      consecutiveFailures = 0; // 成功后重置失败计数
       console.log(`  → 本批提取 ${batchResults.length} 章数据，累计 ${allCharacters.size} 个人物，${allRelations.size} 个关系`);
     } catch (error) {
-      console.error(`批次 ${batch + 1} 分析失败:`, error);
-      // 本批失败，继续下一批
+      consecutiveFailures++;
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      errors.push(`批次 ${batch + 1} 失败: ${errorMsg}`);
+      console.error(`批次 ${batch + 1} 分析失败 (${consecutiveFailures}/${MAX_FAILURES}):`, error);
+
+      // 连续失败次数过多，停止分析并抛出错误
+      if (consecutiveFailures >= MAX_FAILURES) {
+        throw new Error(`分析连续失败 ${MAX_FAILURES} 次，已停止。最后错误: ${errorMsg}`);
+      }
     }
 
     if (onProgress) {
@@ -185,6 +196,11 @@ export async function analyzeChapters(
     if (batch < totalBatches - 1) {
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
+  }
+
+  // 如果有部分失败但整体完成了，在结果中标记
+  if (errors.length > 0) {
+    console.log(`分析完成，但有 ${errors.length} 个批次失败:`, errors);
   }
 
   return results;
