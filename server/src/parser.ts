@@ -1,0 +1,207 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { parseString } from 'xml2js';
+
+export interface Chapter {
+  title: string;
+  content: string;
+  index: number;
+}
+
+// 解析 EPUB 文件
+export async function parseEpub(filePath: string): Promise<{ title: string; chapters: Chapter[] }> {
+  const epub = require('epub');
+  const book = new epub(filePath);
+
+  return new Promise((resolve, reject) => {
+    book.on('error', reject);
+
+    book.on('end', async () => {
+      try {
+        const chapters: Chapter[] = [];
+        const flow = book.flow || [];
+
+        for (let i = 0; i < flow.length; i++) {
+          const chapter = flow[i];
+          try {
+            const content = await new Promise<string>((res, rej) => {
+              book.getChapter(chapter.id, (err: any, text: string) => {
+                if (err) rej(err);
+                else res(text);
+              });
+            });
+
+            // 从 HTML 中提取纯文本
+            const plainText = extractTextFromHtml(content);
+            if (plainText.trim().length > 100) { // 过滤太短的章节
+              chapters.push({
+                title: chapter.title || `第 ${i + 1} 章`,
+                content: plainText,
+                index: chapters.length
+              });
+            }
+          } catch (e) {
+            console.warn(`跳过章节 ${chapter.id}:`, e);
+          }
+        }
+
+        resolve({
+          title: book.metadata?.title || '未命名书籍',
+          chapters
+        });
+      } catch (e) {
+        reject(e);
+      }
+    });
+
+    book.parse();
+  });
+}
+
+// 从 HTML 中提取纯文本
+function extractTextFromHtml(html: string): string {
+  // 移除 script 和 style 标签
+  let text = html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+  text = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
+
+  // 将 p, div, br 等标签替换为换行
+  text = text.replace(/<\/?(p|div|br|h[1-6]|li)[^>]*>/gi, '\n');
+
+  // 移除其他 HTML 标签
+  text = text.replace(/<[^>]+>/g, '');
+
+  // 解码 HTML 实体
+  text = text.replace(/&nbsp;/g, ' ');
+  text = text.replace(/&lt;/g, '<');
+  text = text.replace(/&gt;/g, '>');
+  text = text.replace(/&amp;/g, '&');
+  text = text.replace(/&quot;/g, '"');
+
+  // 清理多余空白
+  text = text.replace(/\n{3,}/g, '\n\n');
+  text = text.trim();
+
+  return text;
+}
+
+// 解析 TXT 文件
+export function parseTxt(filePath: string): { title: string; chapters: Chapter[] } {
+  const content = fs.readFileSync(filePath, 'utf-8');
+  const fileName = path.basename(filePath, '.txt');
+
+  // 智能切分章节
+  const chapters = splitChapters(content);
+
+  return {
+    title: fileName,
+    chapters: chapters.map((ch, index) => ({
+      title: ch.title,
+      content: ch.content,
+      index
+    }))
+  };
+}
+
+// 智能切分章节
+interface RawChapter {
+  title: string;
+  content: string;
+}
+
+function splitChapters(content: string): RawChapter[] {
+  const chapters: RawChapter[] = [];
+
+  // 常见的章节标题模式
+  const chapterPatterns = [
+    /^第[一二三四五六七八九十百千万零\d]+章[\s:：]*/m,
+    /^第[\d]+章[\s:：]*/m,
+    /^Chapter\s+\d+[\s:：]*/im,
+    /^CHAPTER\s+\d+[\s:：]*/m,
+    /^[\d]+[\s:：]+/m,
+    /^[一二三四五六七八九十][\s、\.]/m
+  ];
+
+  // 尝试找到章节分隔
+  const lines = content.split('\n');
+  let currentChapter: RawChapter | null = null;
+  let chapterContent: string[] = [];
+
+  for (const line of lines) {
+    const trimmedLine = line.trim();
+    let isChapterStart = false;
+    let chapterTitle = trimmedLine;
+
+    // 检查是否是章节标题
+    for (const pattern of chapterPatterns) {
+      if (pattern.test(trimmedLine)) {
+        isChapterStart = true;
+        break;
+      }
+    }
+
+    // 额外的启发式：短行且没有标点符号结尾
+    if (!isChapterStart && trimmedLine.length > 0 && trimmedLine.length < 30) {
+      const noEndingPunct = !/[。，！？；：""''（）,.!?;:]/.test(trimmedLine.slice(-1));
+      const hasChineseNumber = /[一二三四五六七八九十第章]/.test(trimmedLine);
+      if (noEndingPunct || hasChineseNumber) {
+        isChapterStart = true;
+        chapterTitle = trimmedLine;
+      }
+    }
+
+    if (isChapterStart && currentChapter) {
+      // 保存当前章节
+      const content = chapterContent.join('\n').trim();
+      if (content.length > 100) {
+        chapters.push({
+          title: currentChapter.title,
+          content
+        });
+      }
+      chapterContent = [];
+    }
+
+    if (isChapterStart) {
+      currentChapter = { title: chapterTitle || `第 ${chapters.length + 1} 章`, content: '' };
+    } else if (currentChapter) {
+      chapterContent.push(line);
+    } else {
+      // 序言或前言内容
+      chapterContent.push(line);
+    }
+  }
+
+  // 保存最后一个章节
+  if (currentChapter && chapterContent.length > 0) {
+    const content = chapterContent.join('\n').trim();
+    if (content.length > 100) {
+      chapters.push({
+        title: currentChapter.title,
+        content
+      });
+    }
+  }
+
+  // 如果没有识别出章节，将整个文件作为一个章节
+  if (chapters.length === 0) {
+    chapters.push({
+      title: '全文',
+      content: content.trim()
+    });
+  }
+
+  return chapters;
+}
+
+// 根据文件扩展名选择解析器
+export async function parseBook(filePath: string): Promise<{ title: string; chapters: Chapter[] }> {
+  const ext = path.extname(filePath).toLowerCase();
+
+  if (ext === '.epub') {
+    return parseEpub(filePath);
+  } else if (ext === '.txt') {
+    return parseTxt(filePath);
+  } else {
+    throw new Error(`不支持的文件格式: ${ext}`);
+  }
+}

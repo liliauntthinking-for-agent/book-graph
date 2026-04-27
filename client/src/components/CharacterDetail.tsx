@@ -1,0 +1,125 @@
+import React from 'react';
+import type { CharacterDetail as CharacterDetailType } from '../types';
+
+interface CharacterDetailProps {
+  detail: CharacterDetailType | null;
+  onClose: () => void;
+}
+
+export const CharacterDetail: React.FC<CharacterDetailProps> = ({ detail, onClose }) => {
+  if (!detail) {
+    return (
+      <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 text-center">
+        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </div>
+        <p className="text-gray-500">点击人物查看详细信息</p>
+      </div>
+    );
+  }
+
+  const getRoleIcon = (role: string): string => {
+    const roleLower = role.toLowerCase();
+    if (roleLower.includes('主角') || roleLower.includes('主')) return '👑';
+    if (roleLower.includes('配')) return '🎭';
+    if (roleLower.includes('反') || roleLower.includes('敌')) return '⚔️';
+    return '👤';
+  };
+
+  const getRoleColor = (role: string): string => {
+    const roleLower = role.toLowerCase();
+    if (roleLower.includes('主角') || roleLower.includes('主')) return 'bg-red-100 text-red-700';
+    if (roleLower.includes('配')) return 'bg-blue-100 text-blue-700';
+    if (roleLower.includes('反') || roleLower.includes('敌')) return 'bg-purple-100 text-purple-700';
+    return 'bg-green-100 text-green-700';
+  };
+
+  return (
+    <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
+      <div className="p-6 border-b border-gray-100 bg-gradient-to-r from-primary-50 to-white">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center space-x-4">
+            <div className="w-14 h-14 bg-white rounded-full shadow-md flex items-center justify-center text-3xl">
+              {getRoleIcon(detail.role)}
+            </div>
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">{detail.name}</h3>
+              <span className={`
+                inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium mt-1
+                ${getRoleColor(detail.role)}
+              `}>
+                {detail.role}
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div className="p-6 space-y-6">
+        {/* 出场章节 */}
+        <div>
+          <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <svg className="w-4 h-4 mr-2 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            出场章节 ({detail.appearances.length})
+          </h4>
+          <div className="space-y-2 max-h-40 overflow-y-auto">
+            {detail.appearances.slice(0, 5).map((app, idx) => (
+              <div key={idx} className="bg-gray-50 rounded-lg p-3">
+                <p className="text-sm font-medium text-gray-900">{app.chapterTitle}</p>
+                <p className="text-xs text-gray-500 mt-1 line-clamp-2">{app.summary}</p>
+              </div>
+            ))}
+            {detail.appearances.length > 5 && (
+              <p className="text-xs text-gray-400 text-center">还有 {detail.appearances.length - 5} 个章节...</p>
+            )}
+          </div>
+        </div>
+
+        {/* 人物关系 */}
+        <div>
+          <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <svg className="w-4 h-4 mr-2 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            人物关系 ({detail.relations.length})
+          </h4>
+          <div className="space-y-2">
+            {detail.relations.slice(0, 5).map((rel, idx) => (
+              <div key={idx} className="flex items-center justify-between bg-gray-50 rounded-lg p-3">
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm font-medium text-gray-900">{rel.to}</span>
+                  <span className="text-xs text-gray-500">{rel.type}</span>
+                </div>
+                <div className="flex items-center">
+                  <div className="flex space-x-0.5">
+                    {[...Array(5)].map((_, i) => (
+                      <div
+                        key={i}
+                        className={`w-1.5 h-4 rounded-sm ${i < rel.strength ? 'bg-primary-500' : 'bg-gray-200'}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {detail.relations.length > 5 && (
+              <p className="text-xs text-gray-400 text-center">还有 {detail.relations.length - 5} 个关系...</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
