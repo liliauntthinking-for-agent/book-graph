@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { AnalysisResponse, ChapterAnalysis, BookData, Character, Relation } from './types';
 
-// 初始化 OpenAI 客户端（兼容任意 OpenAI 兼容接口）
+// 初始化 OpenAI 客户端
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY || 'sk-test',
   baseURL: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
@@ -9,123 +9,181 @@ const openai = new OpenAI({
 
 const MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
 
-// 构建分析 Prompt
-function buildAnalysisPrompt(chapterTitle: string, chapterContent: string): string {
-  return `请分析以下小说章节，提取人物和关系信息。
+// 每批处理的章节数
+const BATCH_SIZE = 10;
 
-章节标题：${chapterTitle}
+// 构建批次分析 Prompt
+function buildBatchPrompt(
+  chapters: { title: string; content: string; index: number }[],
+  existingCharacters: Character[],
+  existingRelations: Relation[]
+): string {
+  // 格式化已有上下文
+  const ctxHeader = existingCharacters.length > 0 || existingRelations.length > 0
+    ? `=== 已分析过的小说前文人物关系 ===
 
-章节内容（前5000字）：
-${chapterContent.slice(0, 5000)}
+已有主要人物：
+${existingCharacters.map(c => `• ${c.name}（${c.role}）`).join('\n') || '暂无'}
+
+已有主要关系：
+${existingRelations.map(r => `• ${r.from} --[${r.type}, 强度${r.strength}]--> ${r.to}（${r.summary}）`).join('\n') || '暂无'}
+
+=== 以上是前文已知信息，以下是要分析的新章节 ===
+
+`
+    : '';
+
+  const chapterTexts = chapters.map(c =>
+    `--- 第${c.index}章：${c.title} ---\n${c.content.slice(0, 5000)}`
+  ).join('\n\n');
+
+  return `${ctxHeader}请分析以下 ${chapters.length} 章小说内容，提取人物和关系信息。
+
+章节内容：
+
+${chapterTexts}
 
 请输出以下 JSON 格式的分析结果：
 {
-  "characters": [
-    {"name": "人物姓名", "role": "主角/配角/反派/龙套等"}
-  ],
-  "relations": [
-    {"from": "人物A", "to": "人物B", "type": "关系类型如师徒/朋友/敌人/恋人/家人等", "strength": 1-5的数字表示关系强度, "summary": "关系描述"}
-  ],
-  "chapter_summary": "本章主要内容的一句话概括"
-}
-
-注意事项：
-1. 只输出 JSON，不要其他解释文字
-2. 人物姓名使用书中实际出现的名字
-3. 关系 strength 用 1-5 表示，5 表示最紧密
-4. 只提取本章中出现且有互动的人物`;
-}
-
-// 分析单个章节
-export async function analyzeChapter(
-  chapterTitle: string,
-  chapterContent: string,
-  chapterIndex: number
-): Promise<ChapterAnalysis> {
-  const prompt = buildAnalysisPrompt(chapterTitle, chapterContent);
-
-  try {
-    const response = await openai.chat.completions.create({
-      model: MODEL,
-      messages: [
-        {
-          role: 'system',
-          content: '你是一个专业的小说分析助手，擅长提取人物和关系信息。请严格按照要求的 JSON 格式输出。'
-        },
-        {
-          role: 'user',
-          content: prompt
-        }
+  "chapters": [
+    {
+      "chapterIndex": 章节索引,
+      "chapterTitle": "章节标题",
+      "characters": [
+        {"name": "人物姓名", "role": "主角/配角/反派/龙套等"}
       ],
-      temperature: 0.3,
-      max_tokens: 2000
-    });
+      "relations": [
+        {"from": "人物A", "to": "人物B", "type": "关系类型", "strength": 1-5, "summary": "关系描述"}
+      ],
+      "chapter_summary": "一句话概括"
+    }
+  ]
+}
 
-    const content = response.choices[0]?.message?.content || '';
+要求：
+1. 只输出 JSON，不要其他解释文字
+2. 如果某章中没有新人物或新关系，对应字段留空数组
+3. 同一人物在不同章节出现时，保持名字一致
+4. 如果前文已有人物在本批次中再次出现，也要在本批结果中列出（保持关系连续性）
+5. 关系 strength 用 1-5 表示，5 最紧密
+6. chapterIndex 必须与输入中的 index 完全一致`;
+}
 
-    // 解析 JSON 响应
-    let analysis: AnalysisResponse;
-    try {
-      // 尝试直接解析
-      analysis = JSON.parse(content);
-    } catch (e) {
-      // 尝试从 markdown 代码块中提取
-      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-      if (jsonMatch) {
-        analysis = JSON.parse(jsonMatch[1].trim());
+// 分析一批章节
+async function analyzeBatch(
+  chapters: { title: string; content: string; index: number }[],
+  existingCharacters: Character[],
+  existingRelations: Relation[]
+): Promise<ChapterAnalysis[]> {
+  const prompt = buildBatchPrompt(chapters, existingCharacters, existingRelations);
+
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: 'system',
+        content: '你是一个专业的小说分析助手，擅长批量提取人物和关系信息。请严格按照要求的 JSON 格式输出。'
+      },
+      {
+        role: 'user',
+        content: prompt
+      }
+    ],
+    temperature: 0.3,
+    max_tokens: 8000
+  });
+
+  const content = response.choices[0]?.message?.content || '';
+
+  // 解析 JSON 响应
+  let parsed: { chapters: any[] };
+  try {
+    parsed = JSON.parse(content);
+  } catch (e) {
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch) {
+      parsed = JSON.parse(jsonMatch[1].trim());
+    } else {
+      const objMatch = content.match(/\{[\s\S]*\}/);
+      if (objMatch) {
+        parsed = JSON.parse(objMatch[0]);
       } else {
-        // 尝试找到 JSON 对象
-        const objMatch = content.match(/\{[\s\S]*\}/);
-        if (objMatch) {
-          analysis = JSON.parse(objMatch[0]);
-        } else {
-          throw new Error('无法解析 AI 响应');
-        }
+        throw new Error('无法解析 AI 响应');
       }
     }
-
-    return {
-      chapterIndex,
-      chapterTitle,
-      characters: analysis.characters || [],
-      relations: analysis.relations || [],
-      chapter_summary: analysis.chapter_summary || ''
-    };
-  } catch (error) {
-    console.error(`分析章节 ${chapterTitle} 失败:`, error);
-
-    // 返回空结果
-    return {
-      chapterIndex,
-      chapterTitle,
-      characters: [],
-      relations: [],
-      chapter_summary: ''
-    };
   }
+
+  if (!parsed.chapters || !Array.isArray(parsed.chapters)) {
+    throw new Error('AI 响应格式不正确');
+  }
+
+  return parsed.chapters.map((ch: any) => ({
+    chapterIndex: ch.chapterIndex ?? chapters.find(c => c.title === ch.chapterTitle)?.index ?? 0,
+    chapterTitle: ch.chapterTitle || '',
+    characters: ch.characters || [],
+    relations: ch.relations || [],
+    chapter_summary: ch.chapter_summary || ''
+  }));
 }
 
-// 批量分析章节
+// 批量分析章节（按批次 + 增量上下文）
 export async function analyzeChapters(
   chapters: { title: string; content: string; index: number }[],
   onProgress?: (current: number, total: number) => void
 ): Promise<ChapterAnalysis[]> {
   const results: ChapterAnalysis[] = [];
+  const allCharacters = new Map<string, Character>();
+  const allRelations = new Map<string, Relation>();
 
-  for (let i = 0; i < chapters.length; i++) {
-    const chapter = chapters[i];
-    console.log(`分析第 ${i + 1}/${chapters.length} 章: ${chapter.title}`);
+  const totalBatches = Math.ceil(chapters.length / BATCH_SIZE);
 
-    const analysis = await analyzeChapter(chapter.title, chapter.content, chapter.index);
-    results.push(analysis);
+  for (let batch = 0; batch < totalBatches; batch++) {
+    const start = batch * BATCH_SIZE;
+    const end = Math.min(start + BATCH_SIZE, chapters.length);
+    const batchChapters = chapters.slice(start, end);
 
-    if (onProgress) {
-      onProgress(i + 1, chapters.length);
+    console.log(`分析批次 ${batch + 1}/${totalBatches}: 第 ${batchChapters[0].index}-${batchChapters[batchChapters.length - 1].index} 章`);
+
+    // 将已累积的人物和关系作为上下文传入
+    const existingChars = Array.from(allCharacters.values());
+    const existingRels = Array.from(allRelations.values());
+
+    try {
+      const batchResults = await analyzeBatch(batchChapters, existingChars, existingRels);
+
+      // 合并结果
+      for (const result of batchResults) {
+        results.push(result);
+
+        // 更新人物
+        for (const char of result.characters) {
+          if (!allCharacters.has(char.name)) {
+            allCharacters.set(char.name, char);
+          }
+        }
+
+        // 更新关系
+        for (const rel of result.relations) {
+          const key = `${rel.from}-${rel.to}-${rel.type}`;
+          if (!allRelations.has(key)) {
+            allRelations.set(key, rel);
+          }
+        }
+      }
+
+      console.log(`  → 本批提取 ${batchResults.length} 章数据，累计 ${allCharacters.size} 个人物，${allRelations.size} 个关系`);
+    } catch (error) {
+      console.error(`批次 ${batch + 1} 分析失败:`, error);
+      // 本批失败，继续下一批
     }
 
-    // 添加延迟避免速率限制
-    if (i < chapters.length - 1) {
-      await new Promise(resolve => setTimeout(resolve, 500));
+    if (onProgress) {
+      onProgress(end, chapters.length);
+    }
+
+    // 批次间延迟，避免速率限制
+    if (batch < totalBatches - 1) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
     }
   }
 
@@ -138,7 +196,6 @@ export function buildBookData(
   title: string,
   analyses: ChapterAnalysis[]
 ): BookData {
-  // 合并所有人物
   const allCharacters = new Map<string, Character>();
 
   for (const analysis of analyses) {
@@ -171,18 +228,15 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   for (let i = 0; i <= chapterIndex && i < bookData.chapters.length; i++) {
     const chapter = bookData.chapters[i];
 
-    // 收集人物
     for (const char of chapter.characters) {
       if (!characters.has(char.name)) {
         characters.set(char.name, char);
       }
     }
 
-    // 收集关系（合并相同关系）
     for (const rel of chapter.relations) {
       const key = `${rel.from}-${rel.to}-${rel.type}`;
       if (relationMap.has(key)) {
-        // 更新强度为最大值
         const existing = relationMap.get(key)!;
         existing.strength = Math.max(existing.strength, rel.strength);
       } else {

@@ -103,7 +103,7 @@ function CharacterGraph({ data, onNodeClick, selectedCharacter }: CharacterGraph
         .distance((d: LinkData) => 150 - d.strength * 8)
         .strength((d: LinkData) => d.strength / 10)
       )
-      .force('charge', d3.forceManyBody().strength((d: NodeData) => -300 - (d.importance || 0) * 50))
+      .force('charge', d3.forceManyBody().strength((d: d3.SimulationNodeDatum) => -300 - ((d as NodeData).importance || 0) * 50))
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('collision', d3.forceCollide<NodeData>().radius((d: NodeData) => sizeScale(d.importance || 0) + 10))
 
@@ -209,7 +209,8 @@ function CharacterGraph({ data, onNodeClick, selectedCharacter }: CharacterGraph
           return (sourceId === d.id || targetId === d.id) ? 1 : 0
         })
 
-        node.selectAll('circle').attr('opacity', (n: NodeData) => {
+        node.selectAll('circle').attr('opacity', function() {
+          const n = d3.select(this).datum() as NodeData
           const isConnected = links.some(l => {
             const sourceId = typeof l.source === 'string' ? l.source : l.source.id
             const targetId = typeof l.target === 'string' ? l.target : l.target.id
