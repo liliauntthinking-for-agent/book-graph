@@ -90,8 +90,12 @@ router.post('/upload', upload.single('file'), async (req, res) => {
 
     console.log(`解析完成: ${title}, 共 ${chapters.length} 章`);
 
+    // 限制只分析前 100 章（测试用）
+    const chaptersToAnalyze = chapters.slice(0, 100);
+    console.log(`将分析前 ${chaptersToAnalyze.length} 章`);
+
     // 开始分析
-    const analyses = await analyzeChapters(chapters, (current, total) => {
+    const analyses = await analyzeChapters(chaptersToAnalyze, (current, total) => {
       console.log(`分析进度: ${current}/${total}`);
     });
 
