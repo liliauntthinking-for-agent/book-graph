@@ -18,7 +18,7 @@ function App() {
   const [characterDetail, setCharacterDetail] = useState<CharacterDetailType | null>(null);
   const [bookHistory, setBookHistory] = useState<BookInfo[]>([]);
 
-  const { error, getGraphData, getBook, getBooks } = useApi();
+  const { error, getGraphData, getBook, getBooks, deleteBook } = useApi();
 
   // 加载历史书籍列表
   useEffect(() => {
@@ -32,6 +32,23 @@ function App() {
     };
     loadHistory();
   }, [getBooks]);
+
+  // 删除书籍
+  const handleDeleteBook = useCallback(async (bookId: string, event: React.MouseEvent) => {
+    event.stopPropagation(); // 阻止触发选择书籍
+
+    if (!confirm('确定要删除这本书的分析数据吗？')) {
+      return;
+    }
+
+    try {
+      await deleteBook(bookId);
+      setBookHistory(bookHistory.filter(b => b.id !== bookId));
+    } catch (err) {
+      console.error('删除失败:', err);
+      alert('删除失败');
+    }
+  }, [deleteBook, bookHistory]);
 
   // 选择历史书籍
   const handleSelectHistoryBook = useCallback(async (bookId: string) => {
@@ -156,9 +173,20 @@ function App() {
                             {book.totalChapters} 章 · {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
                           </p>
                         </div>
-                        <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
+                        <div className="flex items-center space-x-2">
+                          <button
+                            onClick={(e) => handleDeleteBook(book.id, e)}
+                            className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            title="删除"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                          <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                          </svg>
+                        </div>
                       </div>
                     </div>
                   ))}
