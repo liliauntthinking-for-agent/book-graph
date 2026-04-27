@@ -4,7 +4,7 @@ import * as path from 'path';
 import routes from './routes';
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 7301;
 
 // 中间件
 app.use(cors());
