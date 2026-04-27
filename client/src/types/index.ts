@@ -2,6 +2,7 @@ export interface Character {
   name: string;
   role: string;
   aliases?: string[];
+  description?: string;  // 人物简介，随章节动态更新
 }
 
 export interface Relation {
@@ -36,6 +37,8 @@ export interface GraphData {
 export interface CharacterDetail {
   name: string;
   role: string;
+  aliases?: string[];
+  description?: string;
   appearances: {
     chapterIndex: number;
     chapterTitle: string;

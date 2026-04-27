@@ -398,6 +398,8 @@ router.get('/books/:id/characters/:name', (req, res) => {
   res.json({
     name: character.name,
     role: character.role,
+    aliases: character.aliases || [],
+    description: character.description || '',
     appearances,
     relations
   });

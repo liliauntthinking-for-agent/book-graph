@@ -54,7 +54,8 @@ ${chapterTexts}
         {
           "name": "人物主要称呼（全书统一）",
           "aliases": ["别名1", "别名2", "称呼变体"],
-          "role": "主角/配角/反派/龙套等"
+          "role": "主角/配角/反派/龙套等",
+          "description": "基于本章内容的人物简介（外貌、身份、性格、背景等已知信息，随章节动态更新）"
         }
       ],
       "relations": [
@@ -79,17 +80,23 @@ ${chapterTexts}
    - 将其他称呼/别名都记录在 aliases 数组中
    - 查看前文已有的人物列表，如果本章节出现的称呼可能是已有人物的别名，必须匹配到已有人物
 
-2. **关系去重**：
+2. **人物简介动态更新**：
+   - 每次人物出现时，基于当前章节内容更新其简介
+   - 简介应包含：外貌特征、身份背景、性格特点、已知经历等
+   - 随着章节推进，简介会不断丰富（新信息追加到已有简介后）
+   - 格式示例："二十岁青年，身材高大，性格沉稳。原是某家族少爷..."
+
+3. **关系去重**：
    - 同一关系只记录一次，不要重复
    - 关系方向不重要（A和B是朋友，只用记录一次，不需要再记录B和A是朋友）
    - 如果前文已有该关系，且关系没变化，则不重复记录
 
-3. **输出格式**：
+4. **输出格式**：
    - 只输出 JSON，不要其他解释文字
    - 如果某章中没有新人物或新关系，对应字段留空数组
    - chapterIndex 必须与输入中的 index 完全一致
 
-4. **关系强度**：
+5. **关系强度**：
    - 1：陌生人/萍水相逢
    - 2：认识/普通关系
    - 3：朋友/同事
@@ -155,7 +162,8 @@ async function analyzeBatch(
     characters: (ch.characters || []).map((c: any) => ({
       name: c.name,
       role: c.role,
-      aliases: c.aliases || []
+      aliases: c.aliases || [],
+      description: c.description || ''
     })),
     relations: (ch.relations || []).map((r: any) => ({
       from: r.from,
@@ -246,7 +254,7 @@ function normalizeCharacterName(
   return name; // 没找到匹配，返回原名
 }
 
-// 合并人物（处理别名）
+// 合并人物（处理别名 + 简介累积）
 function mergeCharacter(
   existing: Character,
   newChar: Character
@@ -277,10 +285,24 @@ function mergeCharacter(
   const newPriority = rolePriority[newChar.role] || 1;
   const role = newPriority > existingPriority ? newChar.role : existing.role;
 
+  // 合并简介（新信息追加到已有简介）
+  let description = existing.description || '';
+  if (newChar.description && newChar.description.trim()) {
+    const newDesc = newChar.description.trim();
+    // 如果新简介有新信息，追加到已有简介
+    if (!description) {
+      description = newDesc;
+    } else if (!description.includes(newDesc.slice(0, 20))) {
+      // 避免重复追加相同内容（检查前20字符）
+      description = `${description} ${newDesc}`;
+    }
+  }
+
   return {
     name: existing.name,
     role,
-    aliases: Array.from(mergedAliases)
+    aliases: Array.from(mergedAliases),
+    description
   };
 }
 

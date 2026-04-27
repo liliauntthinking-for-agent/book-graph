@@ -148,9 +148,14 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter }: Char
                           {importance.label}
                         </span>
                       </div>
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                      <p className="text-xs text-gray-500 mt-1">
                         {character.role}
                       </p>
+                      {character.description && (
+                        <p className="text-xs text-gray-600 mt-1 line-clamp-2 italic">
+                          {character.description.slice(0, 50)}{character.description.length > 50 ? '...' : ''}
+                        </p>
+                      )}
                     </div>
                     <svg
                       className={`h-4 w-4 flex-shrink-0 ml-2 ${
