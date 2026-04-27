@@ -113,16 +113,78 @@ function extractTextFromHtml(html: string): string {
   return text;
 }
 
+// 从文件内容中提取书名
+function extractTitleFromContent(content: string, fileName: string): string {
+  const lines = content.split('\n').slice(0, 20); // 只看前20行
+
+  // 尝试匹配常见的书名格式
+  const titlePatterns = [
+    /^书名[：:\s]*[《「『【]([^》」』】]+)[》」』】]/,
+    /^书名[：:\s]*(.+)$/,
+    /^[《「『【]([^》」』】]+)[》」』】]/,
+    /^标题[：:\s]*(.+)$/,
+    /^名称[：:\s]*(.+)$/,
+  ];
+
+  for (const line of lines) {
+    const trimmedLine = line.trim();
+    if (!trimmedLine || trimmedLine.length < 2) continue;
+
+    // 跳过章节标题
+    if (/^第[一二三四五六七八九十百千万零\d]+章/.test(trimmedLine)) continue;
+    if (/^Chapter\s+\d+/i.test(trimmedLine)) continue;
+
+    // 尝试匹配书名格式
+    for (const pattern of titlePatterns) {
+      const match = trimmedLine.match(pattern);
+      if (match && match[1]) {
+        const title = match[1].trim();
+        if (title.length > 0 && title.length < 100) {
+          return title;
+        }
+      }
+    }
+
+    // 如果第一行是短文本且不包含章节标记，可能是书名
+    const isFirstNonEmptyLine = lines.findIndex(l => l.trim().length > 0) === lines.indexOf(line);
+    if (isFirstNonEmptyLine && trimmedLine.length < 50 && !/第[一二三四五六七八九十\d]+章/.test(trimmedLine)) {
+      // 检查是否看起来像书名（不包含句子标点结尾）
+      if (!/[。，！？；]$/.test(trimmedLine)) {
+        // 清理可能的作者信息
+        const cleanTitle = trimmedLine.replace(/[（(].*作者.*[）)]/, '').replace(/[（(].*[）)]$/, '').trim();
+        if (cleanTitle.length > 0 && cleanTitle.length < 50) {
+          return cleanTitle;
+        }
+      }
+    }
+  }
+
+  // 没找到，尝试从文件名提取（去掉 UUID 前缀）
+  const cleanFileName = fileName.replace(/^[a-f0-9-]+-/, '').replace(/\.[^.]+$/, '');
+  if (cleanFileName && cleanFileName.length < 100) {
+    return cleanFileName;
+  }
+
+  return fileName;
+}
+
 // 解析 TXT 文件
 export function parseTxt(filePath: string): { title: string; chapters: Chapter[] } {
   const content = readFileWithEncoding(filePath);
-  const fileName = path.basename(filePath, '.txt');
+
+  // 从文件路径获取原始文件名
+  const originalFileName = path.basename(filePath);
+
+  // 尝试从内容中提取书名
+  const title = extractTitleFromContent(content, originalFileName);
 
   // 智能切分章节
   const chapters = splitChapters(content);
 
+  console.log(`解析 TXT 文件，提取书名: "${title}"`);
+
   return {
-    title: fileName,
+    title,
     chapters: chapters.map((ch, index) => ({
       title: ch.title,
       content: ch.content,
