@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
 import { parseBook } from './parser';
-import { analyzeChapters, buildBookData, getDataUpToChapter } from './analyzer';
+import { analyzeChapters, buildBookData, getDataUpToChapter, extractBookTitle } from './analyzer';
 import { BookData, Character, Relation } from './types';
 
 const router = Router();
@@ -129,7 +129,16 @@ async function runAnalysisTask(bookId: string, filePath: string) {
     task.progress = 5;
     console.log(`[${bookId}] 开始解析文件`);
 
-    const { title, chapters } = await parseBook(filePath);
+    const { title: parsedTitle, chapters } = await parseBook(filePath);
+
+    // 用 AI 从第一章内容提取书名
+    task.message = '正在识别书名...';
+    task.progress = 8;
+    console.log(`[${bookId}] 正在用 AI 提取书名`);
+
+    const firstChapterContent = chapters[0]?.content || '';
+    const title = await extractBookTitle(firstChapterContent);
+
     task.title = title;
     task.totalChapters = chapters.length;
     task.message = `解析完成，共 ${chapters.length} 章`;

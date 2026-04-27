@@ -12,6 +12,52 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
 // 每批最大字符数（约 50000 字符 ≈ 75000-100000 tokens）
 const MAX_BATCH_CHARS = 50000;
 
+// 用 AI 从文件开头提取书名
+export async function extractBookTitle(content: string): Promise<string> {
+  // 取前 5000 字符让 AI 分析
+  const previewContent = content.slice(0, 5000);
+
+  const prompt = `请从以下小说内容开头中提取书名。
+
+内容开头：
+${previewContent}
+
+要求：
+1. 识别书名（通常出现在开头，格式如"书名：《XXX》"、标题行、或第一行短文本）
+2. 如果找不到明确的书名，返回第一行短文本（如果像书名）
+3. 只输出书名，不要其他解释
+
+书名：`;
+
+  try {
+    const response = await openai.chat.completions.create({
+      model: MODEL,
+      messages: [
+        {
+          role: 'system',
+          content: '你是一个专业的小说分析助手，擅长从文本中识别书名。只输出书名，不要其他文字。'
+        },
+        {
+          role: 'user',
+          content: prompt
+        }
+      ],
+      temperature: 0.1,
+      max_tokens: 100
+    });
+
+    const title = response.choices[0]?.message?.content?.trim() || '';
+    // 清理可能的引号和多余文字
+    const cleanTitle = title.replace(/[《「『【】」』】]/g, '').replace(/书名[：:]/g, '').trim();
+
+    console.log(`AI 提取书名: "${cleanTitle}"`);
+    return cleanTitle || '未命名小说';
+  } catch (error) {
+    console.error('提取书名失败:', error);
+    return '未命名小说';
+  }
+}
+
 // 构建批次分析 Prompt
 function buildBatchPrompt(
   chapters: { title: string; content: string; index: number }[],
