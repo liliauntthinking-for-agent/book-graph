@@ -1,15 +1,13 @@
 import { useState, useCallback } from 'react'
-import { UploadResponse } from '../types'
 
 interface FileUploadProps {
-  onUploadSuccess: (bookId: string, title: string, totalChapters: number) => void
+  onUploadSuccess: (bookId: string) => void
 }
 
 function FileUpload({ onUploadSuccess }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState(0)
-  const [statusMessage, setStatusMessage] = useState('')
+  const [uploadMessage, setUploadMessage] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -40,7 +38,6 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
   }, [])
 
   const handleFile = async (file: File) => {
-    // Validate file type
     const allowedTypes = ['.epub', '.txt']
     const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
 
@@ -49,102 +46,47 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
       return
     }
 
-    // Validate file size (50MB)
     if (file.size > 50 * 1024 * 1024) {
       setError('文件大小不能超过 50MB')
       return
     }
 
     setIsUploading(true)
-    setUploadProgress(0)
-    setStatusMessage('准备上传...')
+    setUploadMessage('正在上传...')
     setError(null)
 
     try {
       const formData = new FormData()
       formData.append('file', file)
 
-      // 使用 fetch 发送请求，手动处理 SSE
       const response = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       })
 
-      const reader = response.body?.getReader()
-      const decoder = new TextDecoder()
-
-      if (!reader) {
-        throw new Error('无法读取响应')
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.message || '上传失败')
       }
 
-      let buffer = ''
-      let resultData: UploadResponse | null = null
+      const data = await response.json()
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
+      if (data.success) {
+        setUploadMessage('上传成功！已开始后台分析')
+        onUploadSuccess(data.bookId)
 
-        buffer += decoder.decode(value, { stream: true })
-
-        // 解析 SSE 事件
-        const events = buffer.split('\n\n')
-        buffer = events.pop() || ''
-
-        for (const event of events) {
-          if (!event.trim()) continue
-
-          const eventMatch = event.match(/^event:\s*(.+)$/m)
-          const dataMatch = event.match(/^data:\s*(.+)$/m)
-
-          if (eventMatch && dataMatch) {
-            const eventType = eventMatch[1].trim()
-            const dataStr = dataMatch[1].trim()
-
-            try {
-              const data = JSON.parse(dataStr)
-
-              if (eventType === 'progress') {
-                // 更新进度和状态消息
-                if (data.total && data.current) {
-                  const progress = Math.round((data.current / data.total) * 100)
-                  setUploadProgress(progress)
-                } else if (data.stage === 'parsing') {
-                  setUploadProgress(5)
-                } else if (data.stage === 'parsed') {
-                  setUploadProgress(10)
-                } else if (data.stage === 'building') {
-                  setUploadProgress(95)
-                }
-
-                setStatusMessage(data.message || '')
-              } else if (eventType === 'complete') {
-                setUploadProgress(100)
-                setStatusMessage('分析完成！')
-                resultData = data
-              } else if (eventType === 'error') {
-                throw new Error(data.error || '分析失败')
-              }
-            } catch (e) {
-              if (e instanceof Error && e.message !== '分析失败') {
-                console.error('解析 SSE 数据失败:', e)
-              } else {
-                throw e
-              }
-            }
-          }
-        }
-      }
-
-      if (resultData && resultData.success) {
-        onUploadSuccess(resultData.bookId, resultData.title, resultData.totalChapters)
+        // 3秒后清除消息
+        setTimeout(() => {
+          setUploadMessage('')
+          setIsUploading(false)
+        }, 3000)
       } else {
         throw new Error('上传失败')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传过程中发生错误')
       setIsUploading(false)
-      setUploadProgress(0)
-      setStatusMessage('')
+      setUploadMessage('')
     }
   }
 
@@ -164,7 +106,6 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
           ${isUploading ? 'pointer-events-none' : ''}
         `}
       >
-        {/* Upload Icon */}
         <div className="mb-4">
           <svg
             className={`mx-auto h-16 w-16 ${isDragging ? 'text-primary-500' : 'text-gray-400'}`}
@@ -181,24 +122,18 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
           </svg>
         </div>
 
-        {/* Upload Text */}
         <div className="space-y-2">
           <h3 className="text-lg font-semibold text-gray-800">
-            {isUploading ? statusMessage : '拖放文件到此处'}
+            {isUploading ? uploadMessage : '拖放文件到此处'}
           </h3>
           {!isUploading && (
             <>
-              <p className="text-sm text-gray-500">
-                或者点击选择文件
-              </p>
-              <p className="text-xs text-gray-400">
-                支持 EPUB、TXT 格式，最大 50MB
-              </p>
+              <p className="text-sm text-gray-500">或者点击选择文件</p>
+              <p className="text-xs text-gray-400">支持 EPUB、TXT 格式，最大 50MB</p>
             </>
           )}
         </div>
 
-        {/* File Input */}
         {!isUploading && (
           <input
             type="file"
@@ -207,22 +142,8 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
         )}
-
-        {/* Progress Bar */}
-        {isUploading && (
-          <div className="mt-6">
-            <div className="w-full bg-gray-200 rounded-full h-2.5">
-              <div
-                className="bg-primary-500 h-2.5 rounded-full transition-all duration-300"
-                style={{ width: `${uploadProgress}%` }}
-              ></div>
-            </div>
-            <p className="text-sm text-gray-600 mt-2">{uploadProgress}%</p>
-          </div>
-        )}
       </div>
 
-      {/* Error Message */}
       {error && (
         <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
           <div className="flex items-center">
@@ -234,7 +155,6 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
         </div>
       )}
 
-      {/* Instructions */}
       <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-600">
         <div className="flex items-start space-x-2">
           <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -252,13 +172,13 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
           <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span>可视化时间轴演进</span>
+          <span>后台异步分析</span>
         </div>
         <div className="flex items-start space-x-2">
           <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span>分析人物重要程度</span>
+          <span>可视化时间轴演进</span>
         </div>
       </div>
     </div>

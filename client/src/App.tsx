@@ -1,11 +1,11 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
 import { GraphVisualization } from './components/GraphVisualization';
 import TimelineSlider from './components/TimelineSlider';
 import CharacterList from './components/CharacterList';
 import { CharacterDetail } from './components/CharacterDetail';
-import { useApi } from './hooks/useApi';
+import { useApi, AnalysisTask } from './hooks/useApi';
 import type { Character, Relation, BookInfo, CharacterDetail as CharacterDetailType } from './types';
 
 function App() {
@@ -17,25 +17,59 @@ function App() {
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [characterDetail, setCharacterDetail] = useState<CharacterDetailType | null>(null);
   const [bookHistory, setBookHistory] = useState<BookInfo[]>([]);
+  const [analysisTasks, setAnalysisTasks] = useState<AnalysisTask[]>([]);
 
-  const { error, getGraphData, getBook, getBooks, deleteBook } = useApi();
+  const { error, getGraphData, getBook, getBooks, getTasks, deleteBook } = useApi();
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 加载历史书籍列表
+  // 加载历史书籍和分析任务
   useEffect(() => {
-    const loadHistory = async () => {
+    const loadData = async () => {
       try {
         const books = await getBooks();
         setBookHistory(books);
+        const tasks = await getTasks();
+        setAnalysisTasks(tasks);
       } catch (err) {
-        console.error('加载历史失败:', err);
+        console.error('加载数据失败:', err);
       }
     };
-    loadHistory();
-  }, [getBooks]);
+    loadData();
+  }, [getBooks, getTasks]);
+
+  // 轮询分析任务进度
+  useEffect(() => {
+    const pollTasks = async () => {
+      try {
+        const tasks = await getTasks();
+        setAnalysisTasks(tasks);
+
+        // 检查是否有任务刚完成，刷新书籍列表
+        for (const task of tasks) {
+          if (task.status === 'completed') {
+            const books = await getBooks();
+            setBookHistory(books);
+            // 从任务列表中移除已完成的任务（后端已处理）
+          }
+        }
+      } catch (err) {
+        console.error('轮询任务失败:', err);
+      }
+    };
+
+    // 每3秒轮询一次
+    pollIntervalRef.current = setInterval(pollTasks, 3000);
+
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, [getTasks, getBooks]);
 
   // 删除书籍
   const handleDeleteBook = useCallback(async (bookId: string, event: React.MouseEvent) => {
-    event.stopPropagation(); // 阻止触发选择书籍
+    event.stopPropagation();
 
     if (!confirm('确定要删除这本书的分析数据吗？')) {
       return;
@@ -66,26 +100,12 @@ function App() {
     }
   }, [getBook, getGraphData]);
 
-  // 处理文件上传成功回调
+  // 处理文件上传成功（上传后立即返回，不等待分析完成）
   const handleUploadSuccess = useCallback(async (bookId: string) => {
-    try {
-      const book = await getBook(bookId);
-      setBookInfo(book);
-      setCurrentChapter(0);
-      setView('graph');
-
-      const graphData = await getGraphData(bookId, 0);
-      setCharacters(graphData.characters);
-      setRelations(graphData.relations);
-
-      // 刷新历史列表
-      const books = await getBooks();
-      setBookHistory(books);
-    } catch (err) {
-      console.error('上传失败:', err);
-      alert('上传失败，请重试');
-    }
-  }, [getBook, getGraphData, getBooks]);
+    // 刷新任务列表，显示新上传的任务
+    const tasks = await getTasks();
+    setAnalysisTasks(tasks);
+  }, [getTasks]);
 
   // 处理章节切换
   const handleChapterChange = useCallback(async (chapter: number) => {
@@ -119,7 +139,26 @@ function App() {
     }
   }, [bookInfo]);
 
-  // 获取当前章节标题
+  // 获取状态对应的颜色和图标
+  const getStatusInfo = (status: AnalysisTask['status']) => {
+    switch (status) {
+      case 'pending':
+        return { color: 'text-gray-500', bg: 'bg-gray-100', icon: '⏳' };
+      case 'parsing':
+        return { color: 'text-blue-500', bg: 'bg-blue-100', icon: '📄' };
+      case 'analyzing':
+        return { color: 'text-yellow-500', bg: 'bg-yellow-100', icon: '🔍' };
+      case 'building':
+        return { color: 'text-purple-500', bg: 'bg-purple-100', icon: '🏗️' };
+      case 'completed':
+        return { color: 'text-green-500', bg: 'bg-green-100', icon: '✅' };
+      case 'failed':
+        return { color: 'text-red-500', bg: 'bg-red-100', icon: '❌' };
+      default:
+        return { color: 'text-gray-500', bg: 'bg-gray-100', icon: '?' };
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-primary-50">
       <Header
@@ -155,7 +194,64 @@ function App() {
               </div>
             )}
 
-            {/* 历史书籍列表 */}
+            {/* 分析中的任务列表 */}
+            {analysisTasks.length > 0 && (
+              <div className="mt-8 max-w-2xl mx-auto">
+                <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                  <span className="animate-pulse mr-2">🔄</span>
+                  正在分析中
+                </h3>
+                <div className="space-y-3">
+                  {analysisTasks.map((task) => {
+                    const statusInfo = getStatusInfo(task.status);
+                    return (
+                      <div
+                        key={task.bookId}
+                        className="bg-white rounded-lg p-4 shadow-sm border border-gray-100"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center space-x-2">
+                            <span className={`px-2 py-1 rounded text-sm ${statusInfo.bg} ${statusInfo.color}`}>
+                              {statusInfo.icon} {task.status === 'analyzing' ? '分析中' : task.message}
+                            </span>
+                            <h4 className="font-medium text-gray-900">{task.title}</h4>
+                          </div>
+                          {task.status === 'failed' && (
+                            <button
+                              onClick={() => setAnalysisTasks(analysisTasks.filter(t => t.bookId !== task.bookId))}
+                              className="p-1 text-gray-400 hover:text-red-500"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                        {task.status !== 'pending' && task.status !== 'failed' && (
+                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div
+                              className={`h-2 rounded-full transition-all duration-300 ${
+                                task.status === 'failed' ? 'bg-red-500' : 'bg-primary-500'
+                              }`}
+                              style={{ width: `${task.progress}%` }}
+                            ></div>
+                          </div>
+                        )}
+                        <p className="text-sm text-gray-500 mt-1">
+                          {task.status === 'analyzing'
+                            ? `已分析 ${task.analyzedChapters}/${task.totalChapters} 章`
+                            : task.status === 'failed'
+                              ? task.error
+                              : task.message}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 已完成的书籍列表 */}
             {bookHistory.length > 0 && (
               <div className="mt-8 max-w-2xl mx-auto">
                 <h3 className="text-lg font-semibold text-gray-800 mb-4">已分析的书籍</h3>
@@ -212,7 +308,7 @@ function App() {
                   </svg>
                 </div>
                 <h3 className="font-semibold text-gray-900 mb-2">2. AI 分析</h3>
-                <p className="text-sm text-gray-500">逐章提取人物和关系</p>
+                <p className="text-sm text-gray-500">后台逐章提取人物和关系</p>
               </div>
 
               <div className="bg-white rounded-xl p-6 shadow-md border border-gray-100 text-center">

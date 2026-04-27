@@ -2,6 +2,18 @@ import { useState, useCallback } from 'react';
 
 const API_BASE = '/api';
 
+export interface AnalysisTask {
+  bookId: string;
+  title: string;
+  status: 'pending' | 'parsing' | 'analyzing' | 'building' | 'completed' | 'failed';
+  progress: number;
+  message: string;
+  totalChapters: number;
+  analyzedChapters: number;
+  createdAt: string;
+  error?: string;
+}
+
 export function useApi() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +44,18 @@ export function useApi() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const getTasks = useCallback(async (): Promise<AnalysisTask[]> => {
+    const response = await fetch(`${API_BASE}/tasks`);
+    if (!response.ok) throw new Error('获取任务列表失败');
+    return await response.json();
+  }, []);
+
+  const getTask = useCallback(async (taskId: string): Promise<AnalysisTask> => {
+    const response = await fetch(`${API_BASE}/tasks/${taskId}`);
+    if (!response.ok) throw new Error('获取任务状态失败');
+    return await response.json();
   }, []);
 
   const getBooks = useCallback(async (): Promise<any[]> => {
@@ -69,6 +93,8 @@ export function useApi() {
     loading,
     error,
     uploadFile,
+    getTasks,
+    getTask,
     getBooks,
     getBook,
     getGraphData,

@@ -9,37 +9,22 @@ import { BookData, Character, Relation } from './types';
 
 const router = Router();
 
-// 配置 multer
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '../uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${uuidv4()}-${file.originalname}`;
-    cb(null, uniqueName);
-  }
-});
+// 分析任务状态
+interface AnalysisTask {
+  bookId: string;
+  title: string;
+  status: 'pending' | 'parsing' | 'analyzing' | 'building' | 'completed' | 'failed';
+  progress: number;
+  message: string;
+  totalChapters: number;
+  analyzedChapters: number;
+  createdAt: string;
+  error?: string;
+}
 
-const upload = multer({
-  storage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = ['.epub', '.txt'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedTypes.includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('只支持 EPUB 和 TXT 文件'));
-    }
-  }
-});
-
-// 内存存储的书籍数据
+// 内存存储
 const bookDataStore = new Map<string, BookData>();
+const analysisTasks = new Map<string, AnalysisTask>();
 
 // 获取数据目录路径
 function getDataDir(): string {
@@ -103,90 +88,199 @@ export function initializeDataStore(): void {
   loadAllBookData();
 }
 
-// 上传并分析文件（SSE 实时推送进度）
+// 配置 multer
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = path.join(__dirname, '../uploads');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueName = `${uuidv4()}-${file.originalname}`;
+    cb(null, uniqueName);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = ['.epub', '.txt'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowedTypes.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('只支持 EPUB 和 TXT 文件'));
+    }
+  }
+});
+
+// 后台分析任务
+async function runAnalysisTask(bookId: string, filePath: string) {
+  const task = analysisTasks.get(bookId);
+  if (!task) return;
+
+  try {
+    // 解析阶段
+    task.status = 'parsing';
+    task.message = '正在解析文件结构...';
+    task.progress = 5;
+    console.log(`[${bookId}] 开始解析文件`);
+
+    const { title, chapters } = await parseBook(filePath);
+    task.title = title;
+    task.totalChapters = chapters.length;
+    task.message = `解析完成，共 ${chapters.length} 章`;
+    task.progress = 10;
+    console.log(`[${bookId}] 解析完成: ${title}, ${chapters.length} 章`);
+
+    // 分析阶段
+    task.status = 'analyzing';
+    const chaptersToAnalyze = chapters.slice(0, 100); // 限制前100章
+    task.message = `开始分析前 ${chaptersToAnalyze.length} 章...`;
+
+    const analyses = await analyzeChapters(chaptersToAnalyze, (current, total, batchNum, totalBatches) => {
+      task.analyzedChapters = current;
+      task.progress = 10 + Math.round((current / total) * 85); // 10%-95%
+      task.message = `正在分析第 ${current}-${Math.min(current + 9, total)} 章 (${batchNum}/${totalBatches}批次)`;
+    });
+
+    // 构建阶段
+    task.status = 'building';
+    task.message = '正在构建人物图谱...';
+    task.progress = 95;
+    console.log(`[${bookId}] 开始构建图谱`);
+
+    const bookData = buildBookData(bookId, title, analyses);
+
+    // 保存数据
+    bookDataStore.set(bookId, bookData);
+    saveBookData(bookData);
+
+    // 删除上传文件
+    fs.unlinkSync(filePath);
+
+    // 完成
+    task.status = 'completed';
+    task.message = '分析完成';
+    task.progress = 100;
+    task.analyzedChapters = chaptersToAnalyze.length;
+    console.log(`[${bookId}] 分析完成，共 ${bookData.allCharacters.size} 个人物`);
+
+  } catch (error) {
+    task.status = 'failed';
+    task.error = error instanceof Error ? error.message : '未知错误';
+    task.message = `分析失败: ${task.error}`;
+    console.error(`[${bookId}] 分析失败:`, error);
+
+    // 删除上传文件
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+}
+
+// 上传文件（立即返回，后台分析）
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: '没有上传文件' });
     }
 
-    // 设置 SSE headers
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-
-    const sendEvent = (event: string, data: any) => {
-      res.write(`event: ${event}\n`);
-      res.write(`data: ${JSON.stringify(data)}\n\n`);
-    };
-
-    const filePath = req.file.path;
     const bookId = uuidv4();
+    const filePath = req.file.path;
 
-    sendEvent('progress', { stage: 'parsing', message: '正在解析文件结构...' });
+    // 创建分析任务
+    const task: AnalysisTask = {
+      bookId,
+      title: req.file.originalname.replace(/\.[^.]+$/, ''),
+      status: 'pending',
+      progress: 0,
+      message: '等待分析...',
+      totalChapters: 0,
+      analyzedChapters: 0,
+      createdAt: new Date().toISOString()
+    };
+    analysisTasks.set(bookId, task);
 
-    // 解析书籍
-    const { title, chapters } = await parseBook(filePath);
-
-    sendEvent('progress', {
-      stage: 'parsed',
-      message: `解析完成，共 ${chapters.length} 章`,
-      title,
-      totalChapters: chapters.length
-    });
-
-    // 限制只分析前 100 章（测试用）
-    const chaptersToAnalyze = chapters.slice(0, 100);
-
-    sendEvent('progress', {
-      stage: 'analyzing',
-      message: `开始分析前 ${chaptersToAnalyze.length} 章...`,
-      total: chaptersToAnalyze.length
-    });
-
-    // 开始分析，实时推送进度
-    const analyses = await analyzeChapters(chaptersToAnalyze, (current, total, batchNum, totalBatches) => {
-      sendEvent('progress', {
-        stage: 'analyzing',
-        message: `正在分析第 ${current}-${Math.min(current + 9, total)} 章...`,
-        current,
-        total,
-        batchNum,
-        totalBatches
-      });
-    });
-
-    sendEvent('progress', { stage: 'building', message: '正在构建人物图谱...' });
-
-    // 构建书籍数据
-    const bookData = buildBookData(bookId, title, analyses);
-
-    // 保存到内存和文件
-    bookDataStore.set(bookId, bookData);
-    saveBookData(bookData);
-
-    // 删除上传的文件
-    fs.unlinkSync(filePath);
-
-    sendEvent('complete', {
+    // 立即返回，启动后台任务
+    res.json({
       success: true,
       bookId,
-      title,
-      totalChapters: chapters.length,
-      analyzedChapters: chaptersToAnalyze.length,
-      characterCount: bookData.allCharacters.size
+      title: task.title,
+      message: '文件已上传，正在后台分析'
     });
 
-    res.end();
+    // 启动后台分析（不阻塞响应）
+    runAnalysisTask(bookId, filePath).catch(err => {
+      console.error(`后台分析任务错误:`, err);
+    });
+
   } catch (error) {
     console.error('上传处理失败:', error);
-    const errorMsg = error instanceof Error ? error.message : '未知错误';
-    res.write(`event: error\ndata: ${JSON.stringify({ error: errorMsg })}\n\n`);
-    res.end();
+    res.status(500).json({
+      error: '处理文件失败',
+      message: error instanceof Error ? error.message : '未知错误'
+    });
   }
 });
 
-// 获取书籍列表
+// 获取分析任务列表
+router.get('/tasks', (req, res) => {
+  const tasks = Array.from(analysisTasks.values())
+    .filter(t => t.status !== 'completed') // 只返回未完成的任务
+    .map(t => ({
+      bookId: t.bookId,
+      title: t.title,
+      status: t.status,
+      progress: t.progress,
+      message: t.message,
+      totalChapters: t.totalChapters,
+      analyzedChapters: t.analyzedChapters,
+      createdAt: t.createdAt,
+      error: t.error
+    }));
+  res.json(tasks);
+});
+
+// 获取单个任务状态
+router.get('/tasks/:id', (req, res) => {
+  const { id } = req.params;
+  const task = analysisTasks.get(id);
+
+  if (!task) {
+    // 检查是否已完成的书籍
+    const bookData = bookDataStore.get(id) || loadBookData(id);
+    if (bookData) {
+      return res.json({
+        bookId: id,
+        title: bookData.title,
+        status: 'completed',
+        progress: 100,
+        message: '分析已完成',
+        totalChapters: bookData.totalChapters,
+        analyzedChapters: bookData.totalChapters
+      });
+    }
+    return res.status(404).json({ error: '任务不存在' });
+  }
+
+  res.json({
+    bookId: task.bookId,
+    title: task.title,
+    status: task.status,
+    progress: task.progress,
+    message: task.message,
+    totalChapters: task.totalChapters,
+    analyzedChapters: task.analyzedChapters,
+    createdAt: task.createdAt,
+    error: task.error
+  });
+});
+
+// 获取书籍列表（已完成的）
 router.get('/books', (req, res) => {
   const books = Array.from(bookDataStore.values()).map(book => ({
     id: book.id,
@@ -201,14 +295,12 @@ router.get('/books', (req, res) => {
 router.get('/books/:id', (req, res) => {
   const { id } = req.params;
 
-  // 先尝试从内存获取
   let bookData = bookDataStore.get(id);
-
-  // 如果内存没有，尝试从文件加载
   if (!bookData) {
     const loaded = loadBookData(id);
     if (loaded) {
-      bookData = loaded; bookDataStore.set(id, loaded);
+      bookData = loaded;
+      bookDataStore.set(id, loaded);
     }
   }
 
@@ -234,14 +326,12 @@ router.get('/books/:id/graph', (req, res) => {
   const { id } = req.params;
   const chapterIndex = parseInt(req.query.chapter as string) || 0;
 
-  // 先尝试从内存获取
   let bookData = bookDataStore.get(id);
-
-  // 如果内存没有，尝试从文件加载
   if (!bookData) {
     const loaded = loadBookData(id);
     if (loaded) {
-      bookData = loaded; bookDataStore.set(id, loaded);
+      bookData = loaded;
+      bookDataStore.set(id, loaded);
     }
   }
 
@@ -262,14 +352,12 @@ router.get('/books/:id/graph', (req, res) => {
 router.get('/books/:id/characters/:name', (req, res) => {
   const { id, name } = req.params;
 
-  // 先尝试从内存获取
   let bookData = bookDataStore.get(id);
-
-  // 如果内存没有，尝试从文件加载
   if (!bookData) {
     const loaded = loadBookData(id);
     if (loaded) {
-      bookData = loaded; bookDataStore.set(id, loaded);
+      bookData = loaded;
+      bookDataStore.set(id, loaded);
     }
   }
 
@@ -277,13 +365,11 @@ router.get('/books/:id/characters/:name', (req, res) => {
     return res.status(404).json({ error: '书籍不存在' });
   }
 
-  // 查找人物信息
   const character = bookData.allCharacters.get(name);
   if (!character) {
     return res.status(404).json({ error: '人物不存在' });
   }
 
-  // 收集该人物的出场章节和关系
   const appearances: { chapterIndex: number; chapterTitle: string; summary: string }[] = [];
   const relations: { to: string; type: string; strength: number; chapter: number }[] = [];
 
@@ -317,13 +403,13 @@ router.get('/books/:id/characters/:name', (req, res) => {
   });
 });
 
-// 删除书籍
+// 删除书籍（同时删除任务）
 router.delete('/books/:id', (req, res) => {
   const { id } = req.params;
 
   bookDataStore.delete(id);
+  analysisTasks.delete(id);
 
-  // 删除数据文件
   const dataPath = getDataFilePath(id);
   if (fs.existsSync(dataPath)) {
     fs.unlinkSync(dataPath);
