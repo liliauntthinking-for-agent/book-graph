@@ -9,8 +9,8 @@ const openai = new OpenAI({
 
 const MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
 
-// 每批最大字符数（约 50000 字符 ≈ 75000-100000 tokens）
-const MAX_BATCH_CHARS = 50000;
+// 每批最大字符数（约 25000 字符 ≈ 40000 tokens，减少输出截断风险）
+const MAX_BATCH_CHARS = 25000;
 
 // 用 AI 从文件开头提取书名
 export async function extractBookTitle(content: string): Promise<string> {
@@ -150,6 +150,62 @@ ${chapterTexts}
    - 5：至亲/生死之交`;
 }
 
+// 修复截断的 JSON（尝试补全缺失的括号和数组结束符）
+function repairTruncatedJson(jsonStr: string): string {
+  let repaired = jsonStr.trim();
+
+  // 计算未闭合的括号数量
+  let braceCount = 0;
+  let bracketCount = 0;
+  let inString = false;
+  let escapeNext = false;
+
+  for (let i = 0; i < repaired.length; i++) {
+    const char = repaired[i];
+
+    if (escapeNext) {
+      escapeNext = false;
+      continue;
+    }
+
+    if (char === '\\' && inString) {
+      escapeNext = true;
+      continue;
+    }
+
+    if (char === '"') {
+      inString = !inString;
+      continue;
+    }
+
+    if (!inString) {
+      if (char === '{') braceCount++;
+      if (char === '}') braceCount--;
+      if (char === '[') bracketCount++;
+      if (char === ']') bracketCount--;
+    }
+  }
+
+  // 如果在字符串中被截断，先关闭字符串
+  if (inString) {
+    repaired += '"';
+  }
+
+  // 补全缺失的括号
+  while (bracketCount > 0) {
+    repaired += ']';
+    bracketCount--;
+  }
+  while (braceCount > 0) {
+    repaired += '}';
+    braceCount--;
+  }
+
+  console.log(`JSON 修复: 补全 ${bracketCount + braceCount} 个括号`);
+
+  return repaired;
+}
+
 // 分析一批章节
 async function analyzeBatch(
   chapters: { title: string; content: string; index: number }[],
@@ -175,25 +231,44 @@ async function analyzeBatch(
       }
     ],
     temperature: 0.2,
-    max_tokens: 8000
+    max_tokens: 6000
   });
 
   const content = response.choices[0]?.message?.content || '';
 
-  // 解析 JSON 响应
+  // 如果内容太短或看起来截断了，记录日志
+  if (content.length < 100) {
+    console.log(`  ⚠️ AI 响应过短 (${content.length} 字符): ${content.slice(0, 100)}`);
+  }
+
+  // 解析 JSON 响应（增强容错）
   let parsed: { chapters: any[] };
   try {
     parsed = JSON.parse(content);
   } catch (e) {
+    // 尝试从代码块提取
     const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (jsonMatch) {
-      parsed = JSON.parse(jsonMatch[1].trim());
+      try {
+        parsed = JSON.parse(jsonMatch[1].trim());
+      } catch (e2) {
+        // 尝试修复截断的 JSON
+        const repaired = repairTruncatedJson(jsonMatch[1].trim());
+        parsed = JSON.parse(repaired);
+      }
     } else {
+      // 尝试提取 JSON 对象
       const objMatch = content.match(/\{[\s\S]*\}/);
       if (objMatch) {
-        parsed = JSON.parse(objMatch[0]);
+        try {
+          parsed = JSON.parse(objMatch[0]);
+        } catch (e2) {
+          // 尝试修复截断的 JSON
+          const repaired = repairTruncatedJson(objMatch[0]);
+          parsed = JSON.parse(repaired);
+        }
       } else {
-        throw new Error('无法解析 AI 响应');
+        throw new Error('无法解析 AI 响应: ' + content.slice(0, 200));
       }
     }
   }
