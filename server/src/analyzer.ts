@@ -246,29 +246,49 @@ async function analyzeBatch(
   try {
     parsed = JSON.parse(content);
   } catch (e) {
+    console.log(`  ⚠️ JSON 解析失败，AI 响应内容 (${content.length} 字符):`);
+    console.log(content); // 打印完整响应便于查错
+
     // 尝试从代码块提取
     const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (jsonMatch) {
       try {
         parsed = JSON.parse(jsonMatch[1].trim());
+        console.log(`  ✓ 从代码块提取成功`);
       } catch (e2) {
+        console.log(`  ⚠️ 代码块 JSON 也解析失败，尝试修复截断...`);
         // 尝试修复截断的 JSON
         const repaired = repairTruncatedJson(jsonMatch[1].trim());
-        parsed = JSON.parse(repaired);
+        try {
+          parsed = JSON.parse(repaired);
+          console.log(`  ✓ JSON 修复成功`);
+        } catch (e3) {
+          console.log(`  ✗ JSON 修复失败: ${e3}`);
+          throw new Error('无法解析 AI 响应');
+        }
       }
     } else {
       // 尝试提取 JSON 对象
       const objMatch = content.match(/\{[\s\S]*\}/);
       if (objMatch) {
+        console.log(`  ⚠️ 尝试提取 JSON 对象...`);
         try {
           parsed = JSON.parse(objMatch[0]);
+          console.log(`  ✓ JSON 对象提取成功`);
         } catch (e2) {
+          console.log(`  ⚠️ JSON 对象解析失败，尝试修复截断...`);
           // 尝试修复截断的 JSON
           const repaired = repairTruncatedJson(objMatch[0]);
-          parsed = JSON.parse(repaired);
+          try {
+            parsed = JSON.parse(repaired);
+            console.log(`  ✓ JSON 修复成功`);
+          } catch (e3) {
+            console.log(`  ✗ JSON 修复失败: ${e3}`);
+            throw new Error('无法解析 AI 响应');
+          }
         }
       } else {
-        throw new Error('无法解析 AI 响应: ' + content.slice(0, 200));
+        throw new Error('无法解析 AI 响应，未找到 JSON 内容');
       }
     }
   }
