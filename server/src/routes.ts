@@ -41,9 +41,14 @@ const upload = multer({
 // 内存存储的书籍数据
 const bookDataStore = new Map<string, BookData>();
 
+// 获取数据目录路径
+function getDataDir(): string {
+  return path.join(__dirname, '../data');
+}
+
 // 获取数据文件路径
 function getDataFilePath(bookId: string): string {
-  const dataDir = path.join(__dirname, '../data');
+  const dataDir = getDataDir();
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
@@ -71,6 +76,31 @@ function loadBookData(bookId: string): BookData | null {
     ...data,
     allCharacters: new Map(data.allCharacters)
   };
+}
+
+// 启动时加载所有历史数据
+function loadAllBookData(): void {
+  const dataDir = getDataDir();
+  if (!fs.existsSync(dataDir)) {
+    return;
+  }
+
+  const files = fs.readdirSync(dataDir).filter(f => f.endsWith('.json'));
+  console.log(`发现 ${files.length} 个历史书籍数据文件`);
+
+  for (const file of files) {
+    const bookId = file.replace('.json', '');
+    const bookData = loadBookData(bookId);
+    if (bookData) {
+      bookDataStore.set(bookId, bookData);
+      console.log(`已加载: ${bookData.title} (${bookData.totalChapters} 章)`);
+    }
+  }
+}
+
+// 导出初始化函数，在服务器启动时调用
+export function initializeDataStore(): void {
+  loadAllBookData();
 }
 
 // 上传并分析文件（SSE 实时推送进度）

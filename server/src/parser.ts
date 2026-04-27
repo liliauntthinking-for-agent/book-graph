@@ -1,11 +1,40 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { parseString } from 'xml2js';
+import * as jschardet from 'jschardet';
+import * as iconv from 'iconv-lite';
 
 export interface Chapter {
   title: string;
   content: string;
   index: number;
+}
+
+// 检测文件编码并读取内容
+function readFileWithEncoding(filePath: string): string {
+  const buffer = fs.readFileSync(filePath);
+
+  // 检测编码
+  const detected = jschardet.detect(buffer);
+  const encoding = detected.encoding || 'UTF-8';
+
+  console.log(`检测到文件编码: ${encoding} (置信度: ${detected.confidence || 0})`);
+
+  // 处理常见的中文编码别名
+  let targetEncoding = encoding;
+  if (encoding.toUpperCase() === 'GB2312' || encoding.toUpperCase() === 'GB-2312') {
+    targetEncoding = 'GB18030'; // GB18030 是 GB2312 的超集
+  } else if (encoding.toUpperCase() === 'GBK') {
+    targetEncoding = 'GB18030';
+  }
+
+  // 尝试解码
+  try {
+    return iconv.decode(buffer, targetEncoding);
+  } catch (e) {
+    console.warn(`解码失败，使用 UTF-8:`, e);
+    return buffer.toString('utf-8');
+  }
 }
 
 // 解析 EPUB 文件
@@ -86,7 +115,7 @@ function extractTextFromHtml(html: string): string {
 
 // 解析 TXT 文件
 export function parseTxt(filePath: string): { title: string; chapters: Chapter[] } {
-  const content = fs.readFileSync(filePath, 'utf-8');
+  const content = readFileWithEncoding(filePath);
   const fileName = path.basename(filePath, '.txt');
 
   // 智能切分章节

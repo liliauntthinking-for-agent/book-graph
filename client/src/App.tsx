@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
 import { GraphVisualization } from './components/GraphVisualization';
@@ -16,8 +16,38 @@ function App() {
   const [relations, setRelations] = useState<Relation[]>([]);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [characterDetail, setCharacterDetail] = useState<CharacterDetailType | null>(null);
+  const [bookHistory, setBookHistory] = useState<BookInfo[]>([]);
 
-  const { error, getGraphData, getBook } = useApi();
+  const { error, getGraphData, getBook, getBooks } = useApi();
+
+  // 加载历史书籍列表
+  useEffect(() => {
+    const loadHistory = async () => {
+      try {
+        const books = await getBooks();
+        setBookHistory(books);
+      } catch (err) {
+        console.error('加载历史失败:', err);
+      }
+    };
+    loadHistory();
+  }, [getBooks]);
+
+  // 选择历史书籍
+  const handleSelectHistoryBook = useCallback(async (bookId: string) => {
+    try {
+      const book = await getBook(bookId);
+      setBookInfo(book);
+      setCurrentChapter(0);
+      setView('graph');
+
+      const graphData = await getGraphData(bookId, 0);
+      setCharacters(graphData.characters);
+      setRelations(graphData.relations);
+    } catch (err) {
+      console.error('加载书籍失败:', err);
+    }
+  }, [getBook, getGraphData]);
 
   // 处理文件上传成功回调
   const handleUploadSuccess = useCallback(async (bookId: string) => {
@@ -30,11 +60,15 @@ function App() {
       const graphData = await getGraphData(bookId, 0);
       setCharacters(graphData.characters);
       setRelations(graphData.relations);
+
+      // 刷新历史列表
+      const books = await getBooks();
+      setBookHistory(books);
     } catch (err) {
       console.error('上传失败:', err);
       alert('上传失败，请重试');
     }
-  }, [getBook, getGraphData]);
+  }, [getBook, getGraphData, getBooks]);
 
   // 处理章节切换
   const handleChapterChange = useCallback(async (chapter: number) => {
@@ -101,6 +135,34 @@ function App() {
             {error && (
               <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-center max-w-2xl mx-auto">
                 {error}
+              </div>
+            )}
+
+            {/* 历史书籍列表 */}
+            {bookHistory.length > 0 && (
+              <div className="mt-8 max-w-2xl mx-auto">
+                <h3 className="text-lg font-semibold text-gray-800 mb-4">已分析的书籍</h3>
+                <div className="space-y-3">
+                  {bookHistory.map((book) => (
+                    <div
+                      key={book.id}
+                      onClick={() => handleSelectHistoryBook(book.id)}
+                      className="bg-white rounded-lg p-4 shadow-sm border border-gray-100 cursor-pointer hover:border-primary-300 hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="font-medium text-gray-900">{book.title}</h4>
+                          <p className="text-sm text-gray-500">
+                            {book.totalChapters} 章 · {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
+                          </p>
+                        </div>
+                        <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

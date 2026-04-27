@@ -2,10 +2,13 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import * as path from 'path';
-import routes from './routes';
+import routes, { initializeDataStore } from './routes';
 
 const app = express();
 const PORT = process.env.PORT || 7301;
+
+// 初始化数据存储（加载历史数据）
+initializeDataStore();
 
 // 中间件
 app.use(cors());
