@@ -694,26 +694,41 @@ export function buildBookData(
   };
 }
 
-// 获取截至某章节的数据（用于时间轴控制）
+// 获取截至某章节的数据（用于时间轴控制，包含权重计算）
 export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   characters: Map<string, Character>;
   relations: Relation[];
 } {
   const characters = new Map<string, Character>();
   const relationMap = new Map<string, Relation>();
+  const WEIGHT_MAX = 1000;
+  const WEIGHT_GAIN = 10;
+  const WEIGHT_DECAY = 1;
 
   for (let i = 0; i <= chapterIndex && i < bookData.chapters.length; i++) {
     const chapter = bookData.chapters[i];
 
+    // 每章开始时，所有已有人物权重衰减
+    for (const [name, char] of characters.entries()) {
+      const newWeight = Math.max(0, (char.weight || 0) - WEIGHT_DECAY);
+      characters.set(name, { ...char, weight: newWeight });
+    }
+
+    // 本章出现的人物权重增加
+    const appearedNames = new Set<string>();
     for (const char of chapter.characters) {
+      appearedNames.add(char.name);
       if (characters.has(char.name)) {
         const existing = characters.get(char.name)!;
-        characters.set(char.name, mergeCharacter(existing, char));
+        const newWeight = Math.min(WEIGHT_MAX, (existing.weight || 0) + WEIGHT_GAIN);
+        characters.set(char.name, mergeCharacter(existing, { ...char, weight: newWeight }));
       } else {
-        characters.set(char.name, char);
+        // 新人物，初始权重为 WEIGHT_GAIN
+        characters.set(char.name, { ...char, weight: WEIGHT_GAIN });
       }
     }
 
+    // 累积关系
     for (const rel of chapter.relations) {
       const key = getRelationKey(rel.from, rel.to);
       if (relationMap.has(key)) {
@@ -725,8 +740,21 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
     }
   }
 
+  // 过滤权重为0的人物
+  const activeCharacters = new Map<string, Character>();
+  for (const [name, char] of characters.entries()) {
+    if ((char.weight || 0) > 0) {
+      activeCharacters.set(name, char);
+    }
+  }
+
+  // 过滤关系（只保留两端人物权重都>0的关系）
+  const activeRelations = Array.from(relationMap.values()).filter(rel =>
+    activeCharacters.has(rel.from) && activeCharacters.has(rel.to)
+  );
+
   return {
-    characters,
-    relations: Array.from(relationMap.values())
+    characters: activeCharacters,
+    relations: activeRelations
   };
 }

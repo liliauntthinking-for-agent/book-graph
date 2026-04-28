@@ -5,6 +5,7 @@ export interface Character {
   role: string;
   aliases?: string[];
   description?: string;  // 人物简介，随章节动态更新
+  weight?: number;       // 人物权重（出现+10，不出现-1，范围0-1000）
 }
 
 export interface Relation {

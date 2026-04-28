@@ -13,6 +13,7 @@ interface NodeDatum extends d3.SimulationNodeDatum {
   id: string;
   name: string;
   role: string;
+  weight: number;
   radius: number;
 }
 
@@ -31,7 +32,7 @@ function renderGraph(
   selectedCharacter: string | null,
   onSelectCharacter: (name: string | null) => void,
   getRoleColor: (role: string) => string,
-  getRoleSize: (role: string) => number
+  getWeightSize: (weight: number) => number
 ): d3.Simulation<NodeDatum, LinkDatum> {
   const svg = d3.select(svgElement);
   const width = svgElement.clientWidth;
@@ -45,7 +46,8 @@ function renderGraph(
     id: c.name,
     name: c.name,
     role: c.role,
-    radius: getRoleSize(c.role),
+    weight: c.weight || 10,
+    radius: getWeightSize(c.weight || 10),
   }));
 
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
@@ -185,16 +187,23 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     return '#10b981';
   }, []);
 
-  const getRoleSize = useCallback((role: string): number => {
-    const roleLower = role.toLowerCase();
-    if (roleLower.includes('主角') || roleLower.includes('主')) {
-      return 25;
-    } else if (roleLower.includes('配') || roleLower.includes('次要')) {
-      return 18;
-    } else if (roleLower.includes('反') || roleLower.includes('敌')) {
-      return 20;
-    }
-    return 12;
+  // 根据权重计算圆的大小（权重0-1000映射到半径12-35）
+  const getWeightSize = useCallback((weight: number): number => {
+    const MIN_RADIUS = 12;
+    const MAX_RADIUS = 35;
+    const MAX_WEIGHT = 1000;
+    // 线性映射
+    const radius = MIN_RADIUS + (weight / MAX_WEIGHT) * (MAX_RADIUS - MIN_RADIUS);
+    return Math.round(radius);
+  }, []);
+
+  // 全屏时权重映射稍大
+  const getWeightSizeFullscreen = useCallback((weight: number): number => {
+    const MIN_RADIUS = 15;
+    const MAX_RADIUS = 45;
+    const MAX_WEIGHT = 1000;
+    const radius = MIN_RADIUS + (weight / MAX_WEIGHT) * (MAX_RADIUS - MIN_RADIUS);
+    return Math.round(radius);
   }, []);
 
   // 正常视图渲染
@@ -212,7 +221,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       selectedCharacter,
       onSelectCharacter,
       getRoleColor,
-      getRoleSize
+      getWeightSize
     );
 
     return () => {
@@ -220,7 +229,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         simulationRef.current.stop();
       }
     };
-  }, [characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getRoleSize]);
+  }, [characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSize]);
 
   // 全屏视图渲染
   useEffect(() => {
@@ -230,12 +239,6 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       fullscreenSimulationRef.current.stop();
     }
 
-    // 全屏时节点稍大一些
-    const fullscreenGetRoleSize = (role: string): number => {
-      const baseSize = getRoleSize(role);
-      return baseSize * 1.3;
-    };
-
     fullscreenSimulationRef.current = renderGraph(
       fullscreenSvgRef.current,
       characters,
@@ -243,7 +246,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       selectedCharacter,
       onSelectCharacter,
       getRoleColor,
-      fullscreenGetRoleSize
+      getWeightSizeFullscreen
     );
 
     return () => {
@@ -251,7 +254,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         fullscreenSimulationRef.current.stop();
       }
     };
-  }, [isFullscreen, characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getRoleSize]);
+  }, [isFullscreen, characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSizeFullscreen]);
 
   // ESC 键退出全屏
   useEffect(() => {
