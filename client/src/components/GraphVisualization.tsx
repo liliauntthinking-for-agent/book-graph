@@ -134,21 +134,22 @@ function renderGraph(
     .attr('font-weight', '500');
 
   // 创建 tooltip 容器（在节点之后，确保在最上层）
-  const tooltip = svg.append('g')
+  const tooltip = svg.append('foreignObject')
     .attr('class', 'tooltip')
+    .attr('width', 200)
+    .attr('height', 60)
     .style('opacity', 0)
     .style('pointer-events', 'none');
 
-  tooltip.append('rect')
-    .attr('rx', 8)
-    .attr('ry', 8)
-    .attr('fill', '#1f2937');
-
-  tooltip.append('text')
-    .attr('fill', '#fff')
-    .attr('font-size', '13px')
-    .attr('text-anchor', 'middle')
-    .attr('dominant-baseline', 'middle');
+  const tooltipDiv = tooltip.append('xhtml:div')
+    .style('background', '#1f2937')
+    .style('border-radius', '8px')
+    .style('padding', '8px 12px')
+    .style('max-width', '180px')
+    .style('word-wrap', 'break-word')
+    .style('text-align', 'center')
+    .style('color', '#fff')
+    .style('font-size', '13px');
 
   // 点击事件
   node.on('click', (event, d) => {
@@ -160,23 +161,12 @@ function renderGraph(
   node.on('mouseover', function(_event, d) {
     if (selectedCharacter && selectedRelationsMap.has(d.name) && d.name !== selectedCharacter) {
       const rel = selectedRelationsMap.get(d.name)!;
-      const text = `${rel.type} (强度: ${rel.strength})`;
+      const text = rel.type;
 
-      // 设置 tooltip 内容和位置
-      const tooltipText = tooltip.select('text');
-      tooltipText.text(text);
-
-      // 计算文本宽度以设置背景
-      const textWidth = text.length * 14 + 20;
-      tooltip.select('rect')
-        .attr('width', textWidth)
-        .attr('height', 28)
-        .attr('x', -textWidth / 2)
-        .attr('y', -14);
-
-      // 设置 tooltip 位置（在节点上方）
+      tooltipDiv.text(text);
       tooltip
-        .attr('transform', `translate(${d.x || 0}, ${(d.y || 0) - d.radius - 35})`)
+        .attr('x', (d.x || 0) - 100)
+        .attr('y', (d.y || 0) - d.radius - 70)
         .style('opacity', 1);
     }
   });
