@@ -339,71 +339,66 @@ function App() {
               horizontal={true}
             />
 
-            {/* 主内容区 */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              {/* 左侧：人物介绍 */}
-              <div className="lg:col-span-1">
-                <CharacterDetail
-                  detail={characterDetail}
-                  onClose={() => {
-                    setSelectedCharacter(null);
-                    setCharacterDetail(null);
-                  }}
-                />
-              </div>
-
-              {/* 右侧：图谱 */}
-              <div className="lg:col-span-3">
-                <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6" style={{ minHeight: '500px' }}>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-semibold text-gray-900 flex items-center">
-                      <svg className="w-5 h-5 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
-                      </svg>
-                      人物关系网络
-                    </h3>
-                    <div className="flex items-center space-x-4 text-sm">
-                      <div className="flex items-center space-x-1">
-                        <span className="w-3 h-3 rounded-full bg-red-500"></span>
-                        <span className="text-gray-600">主角</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <span className="w-3 h-3 rounded-full bg-blue-500"></span>
-                        <span className="text-gray-600">配角</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <span className="w-3 h-3 rounded-full bg-purple-500"></span>
-                        <span className="text-gray-600">反派</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <span className="w-3 h-3 rounded-full bg-green-500"></span>
-                        <span className="text-gray-600">其他</span>
-                      </div>
-                    </div>
+            {/* 人物关系图谱 */}
+            <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold text-gray-900 flex items-center">
+                  <svg className="w-5 h-5 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+                  </svg>
+                  人物关系网络
+                </h3>
+                <div className="flex items-center space-x-4 text-sm">
+                  <div className="flex items-center space-x-1">
+                    <span className="w-3 h-3 rounded-full bg-red-500"></span>
+                    <span className="text-gray-600">主角</span>
                   </div>
-
-                  <div className="border border-gray-100 rounded-lg overflow-hidden" style={{ height: '450px' }}>
-                    {characters.length > 0 ? (
-                      <GraphVisualization
-                        characters={characters}
-                        relations={relations}
-                        selectedCharacter={selectedCharacter}
-                        onSelectCharacter={handleSelectCharacter}
-                      />
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-gray-400">
-                        <div className="text-center">
-                          <svg className="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                          </svg>
-                          <p>本章暂无人物数据</p>
-                        </div>
-                      </div>
-                    )}
+                  <div className="flex items-center space-x-1">
+                    <span className="w-3 h-3 rounded-full bg-blue-500"></span>
+                    <span className="text-gray-600">配角</span>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <span className="w-3 h-3 rounded-full bg-purple-500"></span>
+                    <span className="text-gray-600">反派</span>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <span className="w-3 h-3 rounded-full bg-green-500"></span>
+                    <span className="text-gray-600">其他</span>
                   </div>
                 </div>
               </div>
+
+              <div className="border border-gray-100 rounded-lg overflow-hidden" style={{ height: '600px' }}>
+                {characters.length > 0 ? (
+                  <GraphVisualization
+                    characters={characters}
+                    relations={relations}
+                    selectedCharacter={selectedCharacter}
+                    onSelectCharacter={handleSelectCharacter}
+                  />
+                ) : (
+                  <div className="h-full flex items-center justify-center text-gray-400">
+                    <div className="text-center">
+                      <svg className="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                      <p>本章暂无人物数据</p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* 人物详情弹窗 */}
+            {selectedCharacter && characterDetail && (
+              <CharacterDetail
+                detail={characterDetail}
+                onClose={() => {
+                  setSelectedCharacter(null);
+                  setCharacterDetail(null);
+                }}
+              />
+            )}
           </div>
         )}
       </main>
