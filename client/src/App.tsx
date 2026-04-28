@@ -394,7 +394,6 @@ function App() {
               <CharacterDetail
                 detail={characterDetail}
                 onClose={() => {
-                  setSelectedCharacter(null);
                   setCharacterDetail(null);
                 }}
               />
