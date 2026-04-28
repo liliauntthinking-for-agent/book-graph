@@ -137,7 +137,7 @@ function renderGraph(
   const tooltip = svg.append('foreignObject')
     .attr('class', 'tooltip')
     .attr('width', 200)
-    .attr('height', 60)
+    .attr('height', 120)
     .style('opacity', 0)
     .style('pointer-events', 'none');
 
