@@ -511,11 +511,38 @@ function mergeCharacter(
   };
 }
 
-// 关系去重 key（双向）
-function getRelationKey(from: string, to: string, type: string): string {
+// 关系去重 key（只按人物对，不按类型）
+function getRelationKey(from: string, to: string): string {
   // 按字母顺序排序，确保 A-B 和 B-A 生成相同的 key
   const sortedNames = [from, to].sort();
-  return `${sortedNames[0]}-${sortedNames[1]}-${type}`;
+  return `${sortedNames[0]}-${sortedNames[1]}`;
+}
+
+// 合并关系（合并类型和强度）
+function mergeRelation(existing: Relation, newRel: Relation): Relation {
+  // 合并类型（用 / 分隔多个类型）
+  const types = new Set<string>();
+  existing.type.split('/').forEach(t => types.add(t.trim()));
+  newRel.type.split('/').forEach(t => types.add(t.trim()));
+
+  const mergedType = Array.from(types).join('/');
+
+  // 合并强度（取最大）
+  const mergedStrength = Math.max(existing.strength, newRel.strength);
+
+  // 合并描述（如果不同则追加）
+  let mergedSummary = existing.summary;
+  if (newRel.summary && !mergedSummary.includes(newRel.summary.slice(0, 20))) {
+    mergedSummary = `${mergedSummary}；${newRel.summary}`;
+  }
+
+  return {
+    from: existing.from,
+    to: existing.to,
+    type: mergedType,
+    strength: mergedStrength,
+    summary: mergedSummary
+  };
 }
 
 // 批量分析章节（动态批次 + 增量上下文）
@@ -582,15 +609,14 @@ export async function analyzeChapters(
           }
         }
 
-        // 更新关系（双向去重）
+        // 更新关系（合并同一对人物的所有关系）
         for (const rel of normalizedRels) {
-          const key = getRelationKey(rel.from, rel.to, rel.type);
+          const key = getRelationKey(rel.from, rel.to);
           if (!allRelations.has(key)) {
             allRelations.set(key, rel);
           } else {
-            // 已存在，更新强度（取最大）
             const existing = allRelations.get(key)!;
-            existing.strength = Math.max(existing.strength, rel.strength);
+            allRelations.set(key, mergeRelation(existing, rel));
           }
         }
       }
@@ -647,12 +673,12 @@ export function buildBookData(
     }
 
     for (const rel of analysis.relations) {
-      const key = getRelationKey(rel.from, rel.to, rel.type);
+      const key = getRelationKey(rel.from, rel.to);
       if (!allRelations.has(key)) {
         allRelations.set(key, rel);
       } else {
         const existing = allRelations.get(key)!;
-        existing.strength = Math.max(existing.strength, rel.strength);
+        allRelations.set(key, mergeRelation(existing, rel));
       }
     }
   }
@@ -689,10 +715,10 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
     }
 
     for (const rel of chapter.relations) {
-      const key = getRelationKey(rel.from, rel.to, rel.type);
+      const key = getRelationKey(rel.from, rel.to);
       if (relationMap.has(key)) {
         const existing = relationMap.get(key)!;
-        existing.strength = Math.max(existing.strength, rel.strength);
+        relationMap.set(key, mergeRelation(existing, rel));
       } else {
         relationMap.set(key, { ...rel });
       }
