@@ -126,11 +126,12 @@ ${chapterTexts}
    - 将其他称呼/别名都记录在 aliases 数组中
    - 查看前文已有的人物列表，如果本章节出现的称呼可能是已有人物的别名，必须匹配到已有人物
 
-2. **人物简介动态更新**：
-   - 每次人物出现时，基于当前章节内容更新其简介
-   - 简介应包含：外貌特征、身份背景、性格特点、已知经历等
-   - 随着章节推进，简介会不断丰富（新信息追加到已有简介后）
-   - 格式示例："二十岁青年，身材高大，性格沉稳。原是某家族少爷..."
+2. **人物简介**：
+   - 每次人物出现时，生成一个**完整的、独立的简介**（不是追加）
+   - 简介应概括该人物截至目前的所有已知信息：外貌、身份、性格、经历等
+   - **控制在150字以内**，简洁精炼
+   - 格式示例："二十岁青年，身材高大。某公司创始人，性格沉稳果断，善于商业谈判..."
+   - 查看前文已有的人物简介，新简介应覆盖之前的重点信息，并补充新内容
 
 3. **关系去重**：
    - 同一关系只记录一次，不要重复
@@ -490,17 +491,19 @@ function mergeCharacter(
   const newPriority = rolePriority[newChar.role] || 1;
   const role = newPriority > existingPriority ? newChar.role : existing.role;
 
-  // 合并简介（新信息追加到已有简介）
+  // 合并简介：直接用新简介替换（因为新简介已包含之前的重点信息）
+  // 但如果新简介明显比旧简介短且信息少，则保留旧简介
   let description = existing.description || '';
   if (newChar.description && newChar.description.trim()) {
     const newDesc = newChar.description.trim();
-    // 如果新简介有新信息，追加到已有简介
-    if (!description) {
+    // 如果新简介长度 >= 旧简介的70%，或者旧简介为空，则用新简介
+    if (!description || newDesc.length >= description.length * 0.7) {
       description = newDesc;
-    } else if (!description.includes(newDesc.slice(0, 20))) {
-      // 避免重复追加相同内容（检查前20字符）
-      description = `${description} ${newDesc}`;
     }
+  }
+  // 确保不超过500字
+  if (description.length > 500) {
+    description = description.slice(0, 500) + '...';
   }
 
   return {

@@ -9,15 +9,18 @@ interface TimelineSliderProps {
 function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: TimelineSliderProps) {
   const [localChapter, setLocalChapter] = useState(currentChapter)
   const [isDragging, setIsDragging] = useState(false)
+  const [inputValue, setInputValue] = useState<string>(String(currentChapter))
 
   // Sync local state with props
   useEffect(() => {
     setLocalChapter(currentChapter)
+    setInputValue(String(currentChapter))
   }, [currentChapter])
 
   const handleSliderChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseInt(e.target.value)
     setLocalChapter(value)
+    setInputValue(String(value))
   }, [])
 
   const handleSliderMouseDown = useCallback(() => {
@@ -29,14 +32,29 @@ function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: Time
     onChapterChange(localChapter)
   }, [localChapter, onChapterChange])
 
-  const handlePresetClick = useCallback((percentage: number) => {
-    const chapter = Math.max(1, Math.round(totalChapters * percentage))
-    setLocalChapter(chapter)
-    onChapterChange(chapter)
-  }, [totalChapters, onChapterChange])
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setInputValue(e.target.value)
+  }, [])
+
+  const handleInputSubmit = useCallback(() => {
+    const value = parseInt(inputValue)
+    if (value >= 1 && value <= totalChapters) {
+      setLocalChapter(value)
+      onChapterChange(value)
+    } else {
+      setInputValue(String(localChapter))
+    }
+  }, [inputValue, localChapter, totalChapters, onChapterChange])
+
+  const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      handleInputSubmit()
+    }
+  }, [handleInputSubmit])
 
   const handleReset = useCallback(() => {
     setLocalChapter(totalChapters)
+    setInputValue(String(totalChapters))
     onChapterChange(totalChapters)
   }, [totalChapters, onChapterChange])
 
@@ -49,7 +67,7 @@ function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: Time
         <div>
           <h3 className="text-lg font-semibold text-gray-800">时间轴控制</h3>
           <p className="text-sm text-gray-500 mt-1">
-            拖动滑块查看不同章节范围的人物关系
+            拖动滑块或输入章节号查看人物关系
           </p>
         </div>
         <div className="flex items-center space-x-3">
@@ -59,11 +77,21 @@ function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: Time
           >
             显示全部
           </button>
-          <div className="px-4 py-2 bg-primary-50 rounded-lg">
-            <span className="text-2xl font-bold text-primary-600">{localChapter}</span>
-            <span className="text-sm text-primary-400 mx-1">/</span>
+          <div className="flex items-center px-4 py-2 bg-primary-50 rounded-lg space-x-1">
+            <input
+              type="number"
+              min={1}
+              max={totalChapters}
+              value={inputValue}
+              onChange={handleInputChange}
+              onBlur={handleInputSubmit}
+              onKeyDown={handleInputKeyDown}
+              className="w-12 text-2xl font-bold text-primary-600 bg-transparent border-none outline-none text-center appearance-none"
+              style={{ MozAppearance: 'textfield' }}
+            />
+            <span className="text-sm text-primary-400">/</span>
             <span className="text-sm text-primary-400">{totalChapters}</span>
-            <span className="text-xs text-primary-400 ml-1">章</span>
+            <span className="text-xs text-primary-400">章</span>
           </div>
         </div>
       </div>
@@ -119,35 +147,6 @@ function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: Time
         <span>第 {Math.round(totalChapters / 2)} 章</span>
         <span>第 {Math.round(totalChapters * 3 / 4)} 章</span>
         <span>第 {totalChapters} 章</span>
-      </div>
-
-      {/* Quick Presets */}
-      <div className="flex flex-wrap items-center gap-2 mt-6 pt-4 border-t border-gray-100">
-        <span className="text-sm text-gray-500 mr-2">快速跳转:</span>
-        <button
-          onClick={() => handlePresetClick(0.25)}
-          className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors"
-        >
-          前 25%
-        </button>
-        <button
-          onClick={() => handlePresetClick(0.5)}
-          className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors"
-        >
-          前 50%
-        </button>
-        <button
-          onClick={() => handlePresetClick(0.75)}
-          className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors"
-        >
-          前 75%
-        </button>
-        <button
-          onClick={() => handlePresetClick(1)}
-          className="px-3 py-1.5 text-sm bg-primary-100 hover:bg-primary-200 text-primary-700 rounded-lg transition-colors"
-        >
-          全部章节
-        </button>
       </div>
 
       {/* Info Message */}

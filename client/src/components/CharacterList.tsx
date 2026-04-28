@@ -10,9 +10,8 @@ interface CharacterListProps {
 
 function CharacterList({ characters, onCharacterClick, selectedCharacter, horizontal = false }: CharacterListProps) {
   const [searchTerm, setSearchTerm] = useState('')
-  const [sortBy, setSortBy] = useState<'name' | 'weight'>('weight')
 
-  // Filter and sort characters
+  // Filter and sort characters (always by weight descending)
   const filteredCharacters = useMemo(() => {
     let filtered = characters
 
@@ -24,14 +23,9 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter, horizo
       )
     }
 
-    // Sort by weight (desc) or name
-    return filtered.sort((a, b) => {
-      if (sortBy === 'weight') {
-        return (b.weight || 0) - (a.weight || 0)
-      }
-      return a.name.localeCompare(b.name, 'zh-CN')
-    })
-  }, [characters, searchTerm, sortBy])
+    // Sort by weight (descending)
+    return filtered.sort((a, b) => (b.weight || 0) - (a.weight || 0))
+  }, [characters, searchTerm])
 
   // 横向布局
   if (horizontal) {
@@ -42,28 +36,6 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter, horizo
             人物列表
             <span className="ml-2 text-xs text-gray-500">({filteredCharacters.length})</span>
           </h3>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setSortBy('weight')}
-              className={`px-2 py-1 text-xs rounded ${
-                sortBy === 'weight'
-                  ? 'bg-primary-100 text-primary-700'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              权重排序
-            </button>
-            <button
-              onClick={() => setSortBy('name')}
-              className={`px-2 py-1 text-xs rounded ${
-                sortBy === 'name'
-                  ? 'bg-primary-100 text-primary-700'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              名称排序
-            </button>
-          </div>
         </div>
 
         <div className="p-2 overflow-x-auto">
@@ -148,31 +120,6 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter, horizo
               d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
             />
           </svg>
-        </div>
-
-        {/* Sort Options */}
-        <div className="flex items-center space-x-2">
-          <span className="text-xs text-gray-500">排序:</span>
-          <button
-            onClick={() => setSortBy('weight')}
-            className={`px-2 py-1 text-xs rounded ${
-              sortBy === 'weight'
-                ? 'bg-primary-100 text-primary-700'
-                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-            }`}
-          >
-            权重
-          </button>
-          <button
-            onClick={() => setSortBy('name')}
-            className={`px-2 py-1 text-xs rounded ${
-              sortBy === 'name'
-                ? 'bg-primary-100 text-primary-700'
-                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-            }`}
-          >
-            名称
-          </button>
         </div>
       </div>
 
