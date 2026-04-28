@@ -752,21 +752,6 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
     activeCharacters.has(rel.from) && activeCharacters.has(rel.to)
   );
 
-  // 打印调试信息（只在请求最后几章时打印）
-  if (chapterIndex >= bookData.chapters.length - 5) {
-    console.log(`\n=== 权重调试 (第 ${chapterIndex} 章) ===`);
-    console.log(`活跃人物: ${activeCharacters.size}`);
-    const sortedChars = Array.from(activeCharacters.entries())
-      .sort((a, b) => (b[1].weight || 0) - (a[1].weight || 0));
-    for (const [name, char] of sortedChars.slice(0, 10)) {
-      console.log(`  ${name}: 权重=${char.weight}`);
-    }
-    const inactiveCount = characters.size - activeCharacters.size;
-    if (inactiveCount > 0) {
-      console.log(`已消失人物: ${inactiveCount}`);
-    }
-  }
-
   return {
     characters: activeCharacters,
     relations: activeRelations
