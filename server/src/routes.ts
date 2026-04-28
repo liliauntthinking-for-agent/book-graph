@@ -380,7 +380,7 @@ router.get('/books/:id/characters/:name', (req, res) => {
   }
 
   const appearances: { chapterIndex: number; chapterTitle: string; summary: string }[] = [];
-  const relations: { to: string; type: string; strength: number; chapter: number }[] = [];
+  const relationMap = new Map<string, { to: string; type: string; strength: number; chapter: number }>();
 
   for (const chapter of bookData.chapters) {
     const hasChar = chapter.characters.some(c => c.name === name);
@@ -394,12 +394,21 @@ router.get('/books/:id/characters/:name', (req, res) => {
 
     for (const rel of chapter.relations) {
       if (rel.from === name || rel.to === name) {
-        relations.push({
-          to: rel.from === name ? rel.to : rel.from,
-          type: rel.type,
-          strength: rel.strength,
-          chapter: chapter.chapterIndex
-        });
+        const otherPerson = rel.from === name ? rel.to : rel.from;
+        const key = `${otherPerson}-${rel.type}`;
+
+        // 去重：如果已存在则更新（取更强的强度）
+        if (relationMap.has(key)) {
+          const existing = relationMap.get(key)!;
+          existing.strength = Math.max(existing.strength, rel.strength);
+        } else {
+          relationMap.set(key, {
+            to: otherPerson,
+            type: rel.type,
+            strength: rel.strength,
+            chapter: chapter.chapterIndex
+          });
+        }
       }
     }
   }
@@ -410,7 +419,7 @@ router.get('/books/:id/characters/:name', (req, res) => {
     aliases: character.aliases || [],
     description: character.description || '',
     appearances,
-    relations
+    relations: Array.from(relationMap.values())
   });
 });
 
