@@ -61,6 +61,18 @@ function renderGraph(
       strength: r.strength,
     }));
 
+  // 如果有选中人物，预计算其所有关系（用于悬停显示）
+  const selectedRelationsMap = new Map<string, { type: string; strength: number }>();
+  if (selectedCharacter) {
+    for (const rel of relations) {
+      if (rel.from === selectedCharacter && nodeMap.has(rel.to)) {
+        selectedRelationsMap.set(rel.to, { type: rel.type, strength: rel.strength });
+      } else if (rel.to === selectedCharacter && nodeMap.has(rel.from)) {
+        selectedRelationsMap.set(rel.from, { type: rel.type, strength: rel.strength });
+      }
+    }
+  }
+
   // 创建力导向模拟
   const simulation = d3.forceSimulation<NodeDatum>(nodes)
     .force('link', d3.forceLink<NodeDatum, LinkDatum>(links).id(d => d.id).distance(120))
@@ -121,10 +133,56 @@ function renderGraph(
     .attr('fill', '#374151')
     .attr('font-weight', '500');
 
+  // 创建 tooltip 容器（在节点之后，确保在最上层）
+  const tooltip = svg.append('g')
+    .attr('class', 'tooltip')
+    .style('opacity', 0)
+    .style('pointer-events', 'none');
+
+  tooltip.append('rect')
+    .attr('rx', 8)
+    .attr('ry', 8)
+    .attr('fill', '#1f2937');
+
+  tooltip.append('text')
+    .attr('fill', '#fff')
+    .attr('font-size', '13px')
+    .attr('text-anchor', 'middle')
+    .attr('dominant-baseline', 'middle');
+
   // 点击事件
   node.on('click', (event, d) => {
     event.stopPropagation();
     onSelectCharacter(d.name);
+  });
+
+  // 悬停显示关系（仅当有选中人物时）
+  node.on('mouseover', function(_event, d) {
+    if (selectedCharacter && selectedRelationsMap.has(d.name) && d.name !== selectedCharacter) {
+      const rel = selectedRelationsMap.get(d.name)!;
+      const text = `${rel.type} (强度: ${rel.strength})`;
+
+      // 设置 tooltip 内容和位置
+      const tooltipText = tooltip.select('text');
+      tooltipText.text(text);
+
+      // 计算文本宽度以设置背景
+      const textWidth = text.length * 14 + 20;
+      tooltip.select('rect')
+        .attr('width', textWidth)
+        .attr('height', 28)
+        .attr('x', -textWidth / 2)
+        .attr('y', -14);
+
+      // 设置 tooltip 位置（在节点上方）
+      tooltip
+        .attr('transform', `translate(${d.x || 0}, ${(d.y || 0) - d.radius - 35})`)
+        .style('opacity', 1);
+    }
+  });
+
+  node.on('mouseout', () => {
+    tooltip.style('opacity', 0);
   });
 
   // 背景点击取消选择
