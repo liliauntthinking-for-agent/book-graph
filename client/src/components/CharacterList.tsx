@@ -5,11 +5,12 @@ interface CharacterListProps {
   characters: Character[]
   onCharacterClick: (characterName: string) => void
   selectedCharacter?: string | null
+  horizontal?: boolean  // 横向布局模式
 }
 
-function CharacterList({ characters, onCharacterClick, selectedCharacter }: CharacterListProps) {
+function CharacterList({ characters, onCharacterClick, selectedCharacter, horizontal = false }: CharacterListProps) {
   const [searchTerm, setSearchTerm] = useState('')
-  const [sortBy, setSortBy] = useState<'name' | 'importance'>('importance')
+  const [sortBy, setSortBy] = useState<'name' | 'weight'>('weight')
 
   // Filter and sort characters
   const filteredCharacters = useMemo(() => {
@@ -23,22 +24,98 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter }: Char
       )
     }
 
-    // Sort
+    // Sort by weight (desc) or name
     return filtered.sort((a, b) => {
-      if (sortBy === 'name') {
-        return a.name.localeCompare(b.name, 'zh-CN')
+      if (sortBy === 'weight') {
+        return (b.weight || 0) - (a.weight || 0)
       }
-      // Sort by importance (role length as proxy, or just keep original order)
-      return 0
+      return a.name.localeCompare(b.name, 'zh-CN')
     })
   }, [characters, searchTerm, sortBy])
 
-  // Calculate importance indicator
-  const getImportanceLevel = (index: number, total: number) => {
-    if (index < total * 0.2) return { level: 'high', color: 'bg-red-500', label: '重要' }
-    if (index < total * 0.5) return { level: 'medium', color: 'bg-yellow-500', label: '次要' }
-    return { level: 'low', color: 'bg-gray-400', label: '一般' }
+  // 横向布局
+  if (horizontal) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+        <div className="p-3 border-b border-gray-100 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-gray-800">
+            人物列表
+            <span className="ml-2 text-xs text-gray-500">({filteredCharacters.length})</span>
+          </h3>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setSortBy('weight')}
+              className={`px-2 py-1 text-xs rounded ${
+                sortBy === 'weight'
+                  ? 'bg-primary-100 text-primary-700'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              权重排序
+            </button>
+            <button
+              onClick={() => setSortBy('name')}
+              className={`px-2 py-1 text-xs rounded ${
+                sortBy === 'name'
+                  ? 'bg-primary-100 text-primary-700'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              名称排序
+            </button>
+          </div>
+        </div>
+
+        <div className="p-2 overflow-x-auto">
+          <div className="flex space-x-2 pb-2" style={{ minWidth: 'min-content' }}>
+            {filteredCharacters.map((character) => {
+              const isSelected = selectedCharacter === character.name
+              const weight = character.weight || 10
+
+              return (
+                <button
+                  key={character.name}
+                  onClick={() => onCharacterClick(character.name)}
+                  className={`
+                    flex-shrink-0 px-3 py-2 rounded-lg transition-all duration-200 min-w-[100px]
+                    ${isSelected
+                      ? 'bg-primary-50 border-2 border-primary-500'
+                      : 'bg-gray-50 border-2 border-transparent hover:bg-gray-100'
+                    }
+                  `}
+                >
+                  <div className="text-center">
+                    <div className="font-medium text-gray-800 text-sm truncate">
+                      {character.name}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1">
+                      {character.role}
+                    </div>
+                    <div className="mt-1 flex items-center justify-center">
+                      <div className="flex space-x-0.5">
+                        {[...Array(5)].map((_, i) => (
+                          <div
+                            key={i}
+                            className={`w-1 h-2 rounded-sm ${
+                              i < Math.min(5, Math.ceil(weight / 200))
+                                ? 'bg-primary-500'
+                                : 'bg-gray-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    )
   }
+
+  // 纵向布局（原有布局）
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 h-[600px] flex flex-col">
@@ -77,14 +154,14 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter }: Char
         <div className="flex items-center space-x-2">
           <span className="text-xs text-gray-500">排序:</span>
           <button
-            onClick={() => setSortBy('importance')}
+            onClick={() => setSortBy('weight')}
             className={`px-2 py-1 text-xs rounded ${
-              sortBy === 'importance'
+              sortBy === 'weight'
                 ? 'bg-primary-100 text-primary-700'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
-            重要程度
+            权重
           </button>
           <button
             onClick={() => setSortBy('name')}
@@ -120,9 +197,9 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter }: Char
           </div>
         ) : (
           <div className="space-y-1">
-            {filteredCharacters.map((character, index) => {
-              const importance = getImportanceLevel(index, filteredCharacters.length)
+            {filteredCharacters.map((character) => {
               const isSelected = selectedCharacter === character.name
+              const weight = character.weight || 10
 
               return (
                 <button
@@ -142,20 +219,25 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter }: Char
                         <span className="font-medium text-gray-800 truncate">
                           {character.name}
                         </span>
-                        <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${importance.color} text-white`}
-                        >
-                          {importance.label}
-                        </span>
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
                         {character.role}
                       </p>
-                      {character.description && (
-                        <p className="text-xs text-gray-600 mt-1 line-clamp-2 italic">
-                          {character.description.slice(0, 50)}{character.description.length > 50 ? '...' : ''}
-                        </p>
-                      )}
+                      <div className="mt-1 flex items-center space-x-2">
+                        <div className="flex space-x-0.5">
+                          {[...Array(5)].map((_, i) => (
+                            <div
+                              key={i}
+                              className={`w-1 h-2 rounded-sm ${
+                                i < Math.min(5, Math.ceil(weight / 200))
+                                  ? 'bg-primary-500'
+                                  : 'bg-gray-200'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <span className="text-xs text-gray-400">{weight}</span>
+                      </div>
                     </div>
                     <svg
                       className={`h-4 w-4 flex-shrink-0 ml-2 ${
