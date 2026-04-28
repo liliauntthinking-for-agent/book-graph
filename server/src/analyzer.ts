@@ -705,13 +705,18 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   const WEIGHT_GAIN = 10;
   const WEIGHT_DECAY = 1;
 
+  // 调试：记录权重变化
+  const weightLog: { chapter: number; name: string; oldWeight: number; newWeight: number; appeared: boolean }[] = [];
+
   for (let i = 0; i <= chapterIndex && i < bookData.chapters.length; i++) {
     const chapter = bookData.chapters[i];
 
     // 每章开始时，所有已有人物权重衰减
     for (const [name, char] of characters.entries()) {
-      const newWeight = Math.max(0, (char.weight || 0) - WEIGHT_DECAY);
+      const oldWeight = char.weight || 0;
+      const newWeight = Math.max(0, oldWeight - WEIGHT_DECAY);
       characters.set(name, { ...char, weight: newWeight });
+      weightLog.push({ chapter: i, name, oldWeight, newWeight, appeared: false });
     }
 
     // 本章出现的人物权重增加
@@ -720,11 +725,14 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
       appearedNames.add(char.name);
       if (characters.has(char.name)) {
         const existing = characters.get(char.name)!;
-        const newWeight = Math.min(WEIGHT_MAX, (existing.weight || 0) + WEIGHT_GAIN);
+        const oldWeight = existing.weight || 0;
+        const newWeight = Math.min(WEIGHT_MAX, oldWeight + WEIGHT_GAIN);
         characters.set(char.name, mergeCharacter(existing, { ...char, weight: newWeight }));
+        weightLog.push({ chapter: i, name: char.name, oldWeight, newWeight, appeared: true });
       } else {
         // 新人物，初始权重为 WEIGHT_GAIN
         characters.set(char.name, { ...char, weight: WEIGHT_GAIN });
+        weightLog.push({ chapter: i, name: char.name, oldWeight: 0, newWeight: WEIGHT_GAIN, appeared: true });
       }
     }
 
@@ -752,6 +760,22 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   const activeRelations = Array.from(relationMap.values()).filter(rel =>
     activeCharacters.has(rel.from) && activeCharacters.has(rel.to)
   );
+
+  // 打印调试信息（只在请求最后几章时打印）
+  if (chapterIndex >= bookData.chapters.length - 5) {
+    console.log(`\n=== 权重调试 (第 ${chapterIndex} 章) ===`);
+    console.log(`活跃人物: ${activeCharacters.size}`);
+    for (const [name, char] of activeCharacters.entries()) {
+      console.log(`  ${name}: 权重=${char.weight}`);
+    }
+    const inactiveChars = Array.from(characters.entries()).filter(([_, c]) => (c.weight || 0) === 0);
+    if (inactiveChars.length > 0) {
+      console.log(`已消失人物: ${inactiveChars.length}`);
+      for (const [name, _] of inactiveChars) {
+        console.log(`  ${name}: 权重=0`);
+      }
+    }
+  }
 
   return {
     characters: activeCharacters,
