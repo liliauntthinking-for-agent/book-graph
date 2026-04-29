@@ -1,0 +1,173 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ==================== 书籍主表 ====================
+model Book {
+  id            String   @id @default(uuid())
+  title         String
+  totalChapters Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // 关联
+  chapters      Chapter[]
+  characters    Character[]
+  bookRelations BookRelation[]
+  analysisTask  AnalysisTask?
+
+  @@index([createdAt])
+}
+
+// ==================== 分析任务 ====================
+model AnalysisTask {
+  id               String   @id @default(uuid())
+  bookId           String   @unique
+  title            String
+  status           String   // pending, parsing, analyzing, building, completed, failed
+  progress         Int      @default(0)
+  message          String
+  totalChapters    Int      @default(0)
+  analyzedChapters Int      @default(0)
+  error            String?
+  createdAt        DateTime @default(now())
+
+  book             Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+// ==================== 章节分析结果 ====================
+model Chapter {
+  id             String  @id @default(uuid())
+  bookId         String
+  chapterIndex   Int
+  chapterTitle   String
+  chapterSummary String  @map("chapter_summary")
+
+  // 关联
+  book           Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  characters     ChapterCharacter[]
+  relations      ChapterRelation[]
+
+  @@unique([bookId, chapterIndex])
+  @@index([bookId, chapterIndex])
+}
+
+// ==================== 人物主表 ====================
+model Character {
+  id     String @id @default(uuid())
+  bookId String
+  name   String
+  role   String
+
+  // 关联
+  book              Book                    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  aliases           CharacterAlias[]
+  descriptions      CharacterDescription[]
+  appearances       CharacterAppearance[]
+  chapterCharacters ChapterCharacter[]
+  relationsFrom     ChapterRelation[]       @relation("RelationFrom")
+  relationsTo       ChapterRelation[]       @relation("RelationTo")
+
+  @@unique([bookId, name]) // 同一本书内人物名唯一
+  @@index([bookId])
+}
+
+// ==================== 别名历史 ====================
+model CharacterAlias {
+  id          String @id @default(uuid())
+  characterId String
+  name        String
+  chapter     Int // 首次出现的章节
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, name])
+  @@index([characterId])
+}
+
+// ==================== 简介历史 ====================
+model CharacterDescription {
+  id          String @id @default(uuid())
+  characterId String
+  description String
+  chapter     Int
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId, chapter])
+}
+
+// ==================== 出场记录 ====================
+model CharacterAppearance {
+  id           String @id @default(uuid())
+  characterId  String
+  chapterIndex Int
+  chapterTitle String
+  summary      String
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, chapterIndex])
+  @@index([characterId])
+}
+
+// ==================== 章节人物关联 ====================
+model ChapterCharacter {
+  id          String @id @default(uuid())
+  chapterId   String
+  characterId String
+
+  chapter   Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, characterId])
+  @@index([chapterId])
+}
+
+// ==================== 章节关系 ====================
+model ChapterRelation {
+  id        String @id @default(uuid())
+  chapterId String
+  fromId    String // Character.id
+  toId      String // Character.id
+  type      String
+  strength  Int
+  summary   String
+  chapterNum Int @map("chapter") // 章节号，便于按章节过滤
+
+  chapterRel Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  fromChar   Character @relation("RelationFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toChar     Character @relation("RelationTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([chapterId])
+  @@index([fromId])
+  @@index([toId])
+  @@index([chapterNum])
+}
+
+// ==================== 全局关系（合并视图）====================
+model BookRelation {
+  id       String @id @default(uuid())
+  bookId   String
+  from     String // 人物名
+  to       String // 人物名
+  type     String
+  strength Int
+  summary  String
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, from, to])
+  @@index([bookId])
+  @@index([bookId, from])
+  @@index([bookId, to])
+}

@@ -11,6 +11,7 @@ export interface CharacterRelation {
   type: string;
   strength: number;
   chapter: number;
+  summary?: string;
 }
 
 // 带章节的历史记录

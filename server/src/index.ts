@@ -1,14 +1,24 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import * as path from 'path';
-import routes, { initializeDataStore } from './routes';
+import routes from './routes';
+import { prisma } from './db';
 
 const app = express();
 const PORT = process.env.PORT || 7301;
 
-// 初始化数据存储（加载历史数据）
-initializeDataStore();
+// 初始化数据库连接
+async function initializeDatabase() {
+  try {
+    await prisma.$connect();
+    console.log('数据库连接成功');
+  } catch (error) {
+    console.error('数据库连接失败:', error);
+    process.exit(1);
+  }
+}
+
+initializeDatabase();
 
 // 中间件
 app.use(cors());

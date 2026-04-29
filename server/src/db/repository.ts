@@ -1,0 +1,539 @@
+import { prisma } from './index';
+import { BookData, Character, Relation, ChapterAnalysis } from '../types';
+import type { PrismaClient } from '@prisma/client';
+import type {
+  Book,
+  Character as PrismaCharacter,
+  Chapter,
+  ChapterRelation,
+  CharacterAlias,
+  CharacterDescription,
+  CharacterAppearance,
+  AnalysisTask,
+  BookRelation,
+} from '@prisma/client';
+
+// ==================== 书籍操作 ====================
+
+export async function createBook(data: {
+  id: string;
+  title: string;
+  totalChapters: number;
+}): Promise<Book> {
+  return prisma.book.create({
+    data: {
+      id: data.id,
+      title: data.title,
+      totalChapters: data.totalChapters,
+    },
+  });
+}
+
+export async function getBook(bookId: string): Promise<BookData | null> {
+  const book = await prisma.book.findUnique({
+    where: { id: bookId },
+    include: {
+      chapters: {
+        orderBy: { chapterIndex: 'asc' },
+        include: {
+          characters: { include: { character: true } },
+          relations: { include: { fromChar: true, toChar: true } },
+        },
+      },
+      characters: {
+        include: {
+          aliases: { orderBy: { chapter: 'asc' } },
+          descriptions: { orderBy: { chapter: 'asc' } },
+          appearances: { orderBy: { chapterIndex: 'asc' } },
+        },
+      },
+      bookRelations: true,
+    },
+  });
+
+  if (!book) return null;
+  return toBookData(book);
+}
+
+export async function getAllBooks(): Promise<
+  { id: string; title: string; totalChapters: number; createdAt: Date }[]
+> {
+  return prisma.book.findMany({
+    select: { id: true, title: true, totalChapters: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function deleteBook(bookId: string): Promise<void> {
+  await prisma.book.delete({ where: { id: bookId } });
+}
+
+// ==================== 批量导入（从 analyzer 结果）====================
+
+export async function importBookData(bookData: BookData): Promise<void> {
+  await prisma.$transaction(async (tx: Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>) => {
+    // 1. 创建书籍
+    await tx.book.create({
+      data: {
+        id: bookData.id,
+        title: bookData.title,
+        totalChapters: bookData.totalChapters,
+        createdAt: new Date(bookData.createdAt),
+        updatedAt: new Date(bookData.updatedAt),
+      },
+    });
+
+    // 2. 创建人物
+    const characterIdMap = new Map<string, string>();
+    for (const [name, char] of bookData.allCharacters.entries()) {
+      const character = await tx.character.create({
+        data: {
+          bookId: bookData.id,
+          name,
+          role: char.role,
+        },
+      });
+      characterIdMap.set(name, character.id);
+
+      // 别名历史
+      if (char.aliasesHistory && char.aliasesHistory.length > 0) {
+        await tx.characterAlias.createMany({
+          data: char.aliasesHistory.map((a) => ({
+            characterId: character.id,
+            name: a.name,
+            chapter: a.chapter,
+          })),
+        });
+      }
+
+      // 简介历史
+      if (char.descriptionHistory && char.descriptionHistory.length > 0) {
+        await tx.characterDescription.createMany({
+          data: char.descriptionHistory.map((d) => ({
+            characterId: character.id,
+            description: d.description,
+            chapter: d.chapter,
+          })),
+        });
+      }
+
+      // 出场记录
+      if (char.appearances && char.appearances.length > 0) {
+        await tx.characterAppearance.createMany({
+          data: char.appearances.map((a) => ({
+            characterId: character.id,
+            chapterIndex: a.chapterIndex,
+            chapterTitle: a.chapterTitle,
+            summary: a.summary,
+          })),
+        });
+      }
+    }
+
+    // 3. 创建章节
+    for (const chapter of bookData.chapters) {
+      const chapterRecord = await tx.chapter.create({
+        data: {
+          bookId: bookData.id,
+          chapterIndex: chapter.chapterIndex,
+          chapterTitle: chapter.chapterTitle,
+          chapterSummary: chapter.chapter_summary,
+        },
+      });
+
+      // 章节人物关联
+      for (const char of chapter.characters) {
+        const charId = characterIdMap.get(char.name);
+        if (charId) {
+          await tx.chapterCharacter.create({
+            data: {
+              chapterId: chapterRecord.id,
+              characterId: charId,
+            },
+          });
+        }
+      }
+
+      // 章节关系
+      for (const rel of chapter.relations) {
+        const fromId = characterIdMap.get(rel.from);
+        const toId = characterIdMap.get(rel.to);
+        if (fromId && toId) {
+          await tx.chapterRelation.create({
+            data: {
+              chapterId: chapterRecord.id,
+              fromId,
+              toId,
+              type: rel.type,
+              strength: rel.strength || 1,
+              summary: rel.summary || '',
+              chapterNum: chapter.chapterIndex,
+            },
+          });
+        }
+      }
+    }
+
+    // 4. 创建全局关系（合并后）
+    for (const [name, char] of bookData.allCharacters.entries()) {
+      if (char.relations && char.relations.length > 0) {
+        for (const rel of char.relations) {
+          await tx.bookRelation.upsert({
+            where: {
+              bookId_from_to: {
+                bookId: bookData.id,
+                from: name,
+                to: rel.to,
+              },
+            },
+            create: {
+              bookId: bookData.id,
+              from: name,
+              to: rel.to,
+              type: rel.type,
+              strength: rel.strength || 1,
+              summary: (rel.summary as string) || '',
+            },
+            update: {
+              type: rel.type,
+              strength: rel.strength || 1,
+              summary: (rel.summary as string) || '',
+            },
+          });
+        }
+      }
+    }
+  });
+}
+
+// ==================== 图谱查询（核心：权重计算）====================
+
+export async function getGraphUpToChapter(
+  bookId: string,
+  chapterIndex: number
+): Promise<{
+  characters: Map<string, Character>;
+  relations: Relation[];
+}> {
+  // 获取书籍和所有人物
+  const book = await prisma.book.findUnique({
+    where: { id: bookId },
+    include: {
+      characters: {
+        include: {
+          aliases: true,
+          descriptions: { orderBy: { chapter: 'asc' } },
+          appearances: { where: { chapterIndex: { lte: chapterIndex } } },
+        },
+      },
+    },
+  });
+
+  if (!book) {
+    return { characters: new Map(), relations: [] };
+  }
+
+  // 获取章节人物关联
+  const chapterChars = await prisma.chapterCharacter.findMany({
+    where: {
+      chapter: { bookId, chapterIndex: { lte: chapterIndex } },
+    },
+    include: { character: true, chapter: true },
+  });
+
+  // 获取章节关系
+  const chapterRelations = await prisma.chapterRelation.findMany({
+    where: {
+      chapterNum: { lte: chapterIndex },
+      chapterRel: { bookId },
+    },
+    include: { fromChar: true, toChar: true },
+  });
+
+  // 类型断言，因为 include 后的类型需要显式声明
+  type ChapterRelationWithChars = {
+    id: string;
+    chapterId: string;
+    fromId: string;
+    toId: string;
+    type: string;
+    strength: number;
+    summary: string;
+    chapterNum: number;
+    fromChar: { id: string; name: string };
+    toChar: { id: string; name: string };
+  };
+
+  // 权重计算
+  const WEIGHT_MAX = 1000;
+  const WEIGHT_GAIN = 10;
+  const WEIGHT_DECAY = 1;
+
+  const characterWeights = new Map<string, number>();
+  const characterMap = new Map<string, { id: string; name: string }>();
+
+  // 建立人物 ID -> 信息映射
+  for (const char of book.characters) {
+    characterMap.set(char.id, { id: char.id, name: char.name });
+  }
+
+  // 按章节顺序处理权重
+  for (let i = 0; i <= chapterIndex; i++) {
+    // 权重衰减
+    for (const [id, weight] of characterWeights.entries()) {
+      characterWeights.set(id, Math.max(0, weight - WEIGHT_DECAY));
+    }
+
+    // 本章出现的人物权重增加
+    const charsInChapter = chapterChars.filter(
+      (cc) => cc.chapter.chapterIndex === i
+    );
+    for (const cc of charsInChapter) {
+      const currentWeight = characterWeights.get(cc.characterId) || 0;
+      characterWeights.set(
+        cc.characterId,
+        Math.min(WEIGHT_MAX, currentWeight + WEIGHT_GAIN)
+      );
+    }
+  }
+
+  // 过滤活跃人物（权重 > 0）
+  const activeCharacterIds = new Set(
+    Array.from(characterWeights.entries())
+      .filter(([, weight]) => weight > 0)
+      .map(([id]) => id)
+  );
+
+  // 构建人物 Map
+  const characters = new Map<string, Character>();
+  for (const char of book.characters) {
+    if (!activeCharacterIds.has(char.id)) continue;
+
+    const weight = characterWeights.get(char.id) || 0;
+    characters.set(char.name, {
+      name: char.name,
+      role: char.role,
+      weight,
+      aliases: char.aliases.map((a) => a.name),
+      description:
+        char.descriptions.length > 0
+          ? char.descriptions[char.descriptions.length - 1].description
+          : undefined,
+      appearances: char.appearances.map((a) => ({
+        chapterIndex: a.chapterIndex,
+        chapterTitle: a.chapterTitle,
+        summary: a.summary,
+      })),
+      descriptionHistory: char.descriptions.map((d) => ({
+        chapter: d.chapter,
+        description: d.description,
+      })),
+      aliasesHistory: char.aliases.map((a) => ({
+        name: a.name,
+        chapter: a.chapter,
+      })),
+    });
+  }
+
+  // 过滤关系
+  const relations: Relation[] = (chapterRelations as ChapterRelationWithChars[])
+    .filter(
+      (cr) =>
+        activeCharacterIds.has(cr.fromId) && activeCharacterIds.has(cr.toId)
+    )
+    .map((cr) => ({
+      from: cr.fromChar.name,
+      to: cr.toChar.name,
+      type: cr.type,
+      strength: cr.strength,
+      summary: cr.summary || '',
+      chapter: cr.chapterNum,
+    }));
+
+  return { characters, relations };
+}
+
+// ==================== 人物详情查询 ====================
+
+export async function getCharacterDetail(
+  bookId: string,
+  name: string,
+  chapterIndex: number
+) {
+  const character = await prisma.character.findFirst({
+    where: { bookId, name },
+    include: {
+      aliases: { orderBy: { chapter: 'asc' } },
+      descriptions: {
+        where: { chapter: { lte: chapterIndex } },
+        orderBy: { chapter: 'asc' },
+      },
+      appearances: {
+        where: { chapterIndex: { lte: chapterIndex } },
+        orderBy: { chapterIndex: 'asc' },
+      },
+    },
+  });
+
+  if (!character) return null;
+
+  // 获取关系
+  const relations = await prisma.chapterRelation.findMany({
+    where: {
+      OR: [{ fromId: character.id }, { toId: character.id }],
+      chapterNum: { lte: chapterIndex },
+    },
+    include: { fromChar: true, toChar: true },
+  });
+
+  // 类型断言
+  type RelationWithChars = {
+    id: string;
+    fromId: string;
+    toId: string;
+    type: string;
+    strength: number;
+    summary: string;
+    chapterNum: number;
+    fromChar: { id: string; name: string };
+    toChar: { id: string; name: string };
+  };
+  const typedRelations = relations as RelationWithChars[];
+
+  // 合并关系（取最优）
+  const bestRelationsMap = new Map<
+    string,
+    { to: string; type: string; strength: number; chapter: number }
+  >();
+  for (const rel of typedRelations) {
+    const otherName =
+      rel.fromId === character.id ? rel.toChar.name : rel.fromChar.name;
+    const existing = bestRelationsMap.get(otherName);
+    if (
+      !existing ||
+      rel.strength > existing.strength ||
+      (rel.strength === existing.strength && rel.chapterNum > existing.chapter)
+    ) {
+      bestRelationsMap.set(otherName, {
+        to: otherName,
+        type: rel.type,
+        strength: rel.strength,
+        chapter: rel.chapterNum,
+      });
+    }
+  }
+
+  return {
+    name: character.name,
+    role: character.role,
+    aliases: character.aliases
+      .filter((a) => a.chapter <= chapterIndex)
+      .map((a) => a.name),
+    description:
+      character.descriptions.length > 0
+        ? character.descriptions[character.descriptions.length - 1].description
+        : '',
+    appearances: character.appearances,
+    relations: Array.from(bestRelationsMap.values()),
+  };
+}
+
+// ==================== 分析任务 ====================
+
+export async function createAnalysisTask(data: {
+  bookId: string;
+  title: string;
+}): Promise<AnalysisTask> {
+  return prisma.analysisTask.create({
+    data: {
+      bookId: data.bookId,
+      title: data.title,
+      status: 'pending',
+      message: '等待分析...',
+      totalChapters: 0,
+      analyzedChapters: 0,
+    },
+  });
+}
+
+export async function getAnalysisTask(bookId: string): Promise<AnalysisTask | null> {
+  return prisma.analysisTask.findUnique({ where: { bookId } });
+}
+
+export async function getActiveAnalysisTasks(): Promise<AnalysisTask[]> {
+  return prisma.analysisTask.findMany({
+    where: { status: { not: 'completed' } },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function updateAnalysisTask(
+  bookId: string,
+  data: Partial<AnalysisTask>
+): Promise<void> {
+  await prisma.analysisTask.update({ where: { bookId }, data });
+}
+
+export async function deleteAnalysisTask(bookId: string): Promise<void> {
+  await prisma.analysisTask.delete({ where: { bookId } });
+}
+
+// ==================== 辅助函数 ====================
+
+function toBookData(book: any): BookData {
+  const allCharacters = new Map<string, Character>();
+
+  for (const char of book.characters) {
+    allCharacters.set(char.name, {
+      name: char.name,
+      role: char.role,
+      aliases: char.aliases.map((a: CharacterAlias) => a.name),
+      description:
+        char.descriptions.length > 0
+          ? char.descriptions[char.descriptions.length - 1].description
+          : undefined,
+      aliasesHistory: char.aliases.map((a: CharacterAlias) => ({
+        name: a.name,
+        chapter: a.chapter,
+      })),
+      descriptionHistory: char.descriptions.map(
+        (d: CharacterDescription) => ({
+          chapter: d.chapter,
+          description: d.description,
+        })
+      ),
+      appearances: char.appearances.map((a: CharacterAppearance) => ({
+        chapterIndex: a.chapterIndex,
+        chapterTitle: a.chapterTitle,
+        summary: a.summary,
+      })),
+    });
+  }
+
+  const chapters: ChapterAnalysis[] = book.chapters.map((ch: any) => ({
+    chapterIndex: ch.chapterIndex,
+    chapterTitle: ch.chapterTitle,
+    characters: ch.characters.map((cc: any) => ({
+      name: cc.character.name,
+      role: cc.character.role,
+    })),
+    relations: ch.relations.map((cr: any) => ({
+      from: cr.fromChar.name,
+      to: cr.toChar.name,
+      type: cr.type,
+      strength: cr.strength,
+      summary: cr.summary,
+    })),
+    chapter_summary: ch.chapterSummary,
+  }));
+
+  return {
+    id: book.id,
+    title: book.title,
+    totalChapters: book.totalChapters,
+    chapters,
+    allCharacters,
+    createdAt: book.createdAt.toISOString(),
+    updatedAt: book.updatedAt.toISOString(),
+  };
+}
