@@ -357,7 +357,7 @@ router.get('/books/:id/graph', (req, res) => {
   });
 });
 
-// 获取人物详情
+// 获取人物详情（直接返回预计算的数据）
 router.get('/books/:id/characters/:name', (req, res) => {
   const { id, name } = req.params;
 
@@ -379,47 +379,14 @@ router.get('/books/:id/characters/:name', (req, res) => {
     return res.status(404).json({ error: '人物不存在' });
   }
 
-  const appearances: { chapterIndex: number; chapterTitle: string; summary: string }[] = [];
-  const relationMap = new Map<string, { to: string; type: string; strength: number; chapter: number }>();
-
-  for (const chapter of bookData.chapters) {
-    const hasChar = chapter.characters.some(c => c.name === name);
-    if (hasChar) {
-      appearances.push({
-        chapterIndex: chapter.chapterIndex,
-        chapterTitle: chapter.chapterTitle,
-        summary: chapter.chapter_summary
-      });
-    }
-
-    for (const rel of chapter.relations) {
-      if (rel.from === name || rel.to === name) {
-        const otherPerson = rel.from === name ? rel.to : rel.from;
-        const key = `${otherPerson}-${rel.type}`;
-
-        // 去重：如果已存在则更新（取更强的强度）
-        if (relationMap.has(key)) {
-          const existing = relationMap.get(key)!;
-          existing.strength = Math.max(existing.strength, rel.strength);
-        } else {
-          relationMap.set(key, {
-            to: otherPerson,
-            type: rel.type,
-            strength: rel.strength,
-            chapter: chapter.chapterIndex
-          });
-        }
-      }
-    }
-  }
-
+  // 直接返回预计算的数据
   res.json({
     name: character.name,
     role: character.role,
     aliases: character.aliases || [],
     description: character.description || '',
-    appearances,
-    relations: Array.from(relationMap.values())
+    appearances: character.appearances || [],
+    relations: character.relations || []
   });
 });
 

@@ -657,7 +657,7 @@ export async function analyzeChapters(
   return results;
 }
 
-// 构建完整的书籍数据
+// 构建完整的书籍数据（包含预计算的出场信息和关系）
 export function buildBookData(
   bookId: string,
   title: string,
@@ -666,6 +666,7 @@ export function buildBookData(
   const allCharacters = new Map<string, Character>();
   const allRelations = new Map<string, Relation>();
 
+  // 第一遍：合并人物和关系
   for (const analysis of analyses) {
     for (const char of analysis.characters) {
       if (allCharacters.has(char.name)) {
@@ -686,6 +687,54 @@ export function buildBookData(
       }
     }
   }
+
+  // 第二遍：预计算每个人物的出场章节和关系
+  console.log('预计算人物出场信息...');
+  for (const [name, char] of allCharacters.entries()) {
+    const appearances: { chapterIndex: number; chapterTitle: string; summary: string }[] = [];
+    const relationMap = new Map<string, { to: string; type: string; strength: number; chapter: number }>();
+
+    for (const analysis of analyses) {
+      // 检查该人物是否在本章出现
+      const hasChar = analysis.characters.some(c => c.name === name);
+      if (hasChar) {
+        appearances.push({
+          chapterIndex: analysis.chapterIndex,
+          chapterTitle: analysis.chapterTitle,
+          summary: analysis.chapter_summary
+        });
+      }
+
+      // 检查本章关系中是否涉及该人物
+      for (const rel of analysis.relations) {
+        if (rel.from === name || rel.to === name) {
+          const otherPerson = rel.from === name ? rel.to : rel.from;
+          const key = `${otherPerson}-${rel.type}`;
+
+          if (relationMap.has(key)) {
+            const existing = relationMap.get(key)!;
+            existing.strength = Math.max(existing.strength, rel.strength);
+          } else {
+            relationMap.set(key, {
+              to: otherPerson,
+              type: rel.type,
+              strength: rel.strength,
+              chapter: analysis.chapterIndex
+            });
+          }
+        }
+      }
+    }
+
+    // 更新人物数据，添加预计算的信息
+    allCharacters.set(name, {
+      ...char,
+      appearances,
+      relations: Array.from(relationMap.values())
+    });
+  }
+
+  console.log(`预计算完成，${allCharacters.size} 个人物`);
 
   return {
     id: bookId,
