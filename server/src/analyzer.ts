@@ -463,20 +463,26 @@ function normalizeCharacterName(
 // 合并人物（处理别名 + 简介累积）
 function mergeCharacter(
   existing: Character,
-  newChar: Character
+  newChar: Character,
+  chapter: number
 ): Character {
-  const mergedAliases = new Set(existing.aliases || []);
+  // 合并别名历史（记录首次出现的章节）
+  const aliasesHistory = existing.aliasesHistory || [];
+  const existingAliasNames = new Set(aliasesHistory.map(a => a.name));
 
-  // 添加新别名
+  // 添加新别名（如果之前不存在）
   if (newChar.aliases) {
     for (const alias of newChar.aliases) {
-      mergedAliases.add(alias);
+      if (!existingAliasNames.has(alias)) {
+        aliasesHistory.push({ name: alias, chapter });
+        existingAliasNames.add(alias);
+      }
     }
   }
 
   // 如果新人物的名字不是主名，可能是别名
-  if (newChar.name !== existing.name) {
-    mergedAliases.add(newChar.name);
+  if (newChar.name !== existing.name && !existingAliasNames.has(newChar.name)) {
+    aliasesHistory.push({ name: newChar.name, chapter });
   }
 
   // 更新角色（取更重要的一个）
@@ -491,27 +497,29 @@ function mergeCharacter(
   const newPriority = rolePriority[newChar.role] || 1;
   const role = newPriority > existingPriority ? newChar.role : existing.role;
 
-  // 合并简介：直接用新简介替换（因为新简介已包含之前的重点信息）
-  // 但如果新简介明显比旧简介短且信息少，则保留旧简介
-  let description = existing.description || '';
+  // 合并简介历史
+  const descriptionHistory = existing.descriptionHistory || [];
   if (newChar.description && newChar.description.trim()) {
     const newDesc = newChar.description.trim();
-    // 如果新简介长度 >= 旧简介的70%，或者旧简介为空，则用新简介
-    if (!description || newDesc.length >= description.length * 0.7) {
-      description = newDesc;
-    }
+    // 截断到500字
+    const truncatedDesc = newDesc.length > 500 ? newDesc.slice(0, 500) + '...' : newDesc;
+    descriptionHistory.push({ chapter, description: truncatedDesc });
   }
-  // 确保不超过500字
-  if (description.length > 500) {
-    description = description.slice(0, 500) + '...';
-  }
+
+  // 兼容旧数据：aliases 和 description 取最终值
+  const aliases = Array.from(aliasesHistory.map(a => a.name));
+  const description = descriptionHistory.length > 0
+    ? descriptionHistory[descriptionHistory.length - 1].description
+    : existing.description || '';
 
   return {
     name: existing.name,
     role,
-    aliases: Array.from(mergedAliases),
+    aliases,
     description,
-    weight: newChar.weight || existing.weight  // 保留权重
+    weight: newChar.weight || existing.weight,
+    aliasesHistory,
+    descriptionHistory
   };
 }
 
@@ -603,13 +611,18 @@ export async function analyzeChapters(
           relations: normalizedRels
         });
 
-        // 更新人物（合并别名）
+        // 更新人物（合并别名和简介历史）
         for (const char of normalizedChars) {
           if (allCharacters.has(char.name)) {
             const existing = allCharacters.get(char.name)!;
-            allCharacters.set(char.name, mergeCharacter(existing, char));
+            allCharacters.set(char.name, mergeCharacter(existing, char, result.chapterIndex));
           } else {
-            allCharacters.set(char.name, char);
+            // 新人物，初始化历史记录
+            allCharacters.set(char.name, {
+              ...char,
+              aliasesHistory: (char.aliases || []).map(alias => ({ name: alias, chapter: result.chapterIndex })),
+              descriptionHistory: char.description ? [{ chapter: result.chapterIndex, description: char.description }] : []
+            });
           }
         }
 
@@ -671,9 +684,14 @@ export function buildBookData(
     for (const char of analysis.characters) {
       if (allCharacters.has(char.name)) {
         const existing = allCharacters.get(char.name)!;
-        allCharacters.set(char.name, mergeCharacter(existing, char));
+        allCharacters.set(char.name, mergeCharacter(existing, char, analysis.chapterIndex));
       } else {
-        allCharacters.set(char.name, char);
+        // 新人物，初始化历史记录
+        allCharacters.set(char.name, {
+          ...char,
+          aliasesHistory: (char.aliases || []).map(alias => ({ name: alias, chapter: analysis.chapterIndex })),
+          descriptionHistory: char.description ? [{ chapter: analysis.chapterIndex, description: char.description }] : []
+        });
       }
     }
 
@@ -753,6 +771,9 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   const WEIGHT_GAIN = 10;
   const WEIGHT_DECAY = 1;
 
+  // 从预计算数据获取人物基础信息
+  const precomputedCharacters = bookData.allCharacters;
+
   for (let i = 0; i <= chapterIndex && i < bookData.chapters.length; i++) {
     const chapter = bookData.chapters[i];
 
@@ -767,10 +788,15 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
       if (characters.has(char.name)) {
         const existing = characters.get(char.name)!;
         const newWeight = Math.min(WEIGHT_MAX, (existing.weight || 0) + WEIGHT_GAIN);
-        characters.set(char.name, mergeCharacter(existing, { ...char, weight: newWeight }));
+        characters.set(char.name, { ...existing, weight: newWeight });
       } else {
-        // 新人物，初始权重为 WEIGHT_GAIN
-        characters.set(char.name, { ...char, weight: WEIGHT_GAIN });
+        // 新人物，从预计算数据获取完整信息，初始权重为 WEIGHT_GAIN
+        const precomputed = precomputedCharacters.get(char.name);
+        if (precomputed) {
+          characters.set(char.name, { ...precomputed, weight: WEIGHT_GAIN });
+        } else {
+          characters.set(char.name, { ...char, weight: WEIGHT_GAIN });
+        }
       }
     }
 

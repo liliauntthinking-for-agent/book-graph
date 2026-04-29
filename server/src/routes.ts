@@ -403,11 +403,23 @@ router.get('/books/:id/characters/:name', (req, res) => {
     }
   }
 
+  // 根据章节过滤别名历史
+  const filteredAliases = (character.aliasesHistory || [])
+    .filter(a => a.chapter <= chapterIndex)
+    .map(a => a.name);
+
+  // 根据章节过滤简介历史，取最新的一条
+  const filteredDescriptionHistory = (character.descriptionHistory || [])
+    .filter(d => d.chapter <= chapterIndex);
+  const filteredDescription = filteredDescriptionHistory.length > 0
+    ? filteredDescriptionHistory[filteredDescriptionHistory.length - 1].description
+    : '';
+
   res.json({
     name: character.name,
     role: character.role,
-    aliases: character.aliases || [],
-    description: character.description || '',
+    aliases: filteredAliases,
+    description: filteredDescription,
     appearances: filteredAppearances,
     relations: Array.from(bestRelationsMap.values())
   });
