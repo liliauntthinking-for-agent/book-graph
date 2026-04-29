@@ -12,7 +12,8 @@
 
 ## 技术栈
 
-- **后端**: Node.js + Express + TypeScript
+- **后端**: Node.js + Express + TypeScript + Prisma ORM
+- **数据库**: SQLite（开发）/ PostgreSQL（生产）
 - **前端**: React + TypeScript + Vite + Tailwind CSS + D3.js
 - **AI**: OpenAI 兼容接口（支持任意兼容的 LLM 服务）
 - **文件解析**: epub（EPUB 解析）+ 正则（TXT 章节切分）
@@ -29,19 +30,32 @@ cd server && npm install
 cd client && npm install
 ```
 
-### 2. 配置 AI 服务
+### 2. 配置环境变量
 
-创建 `server/.env` 文件（或设置环境变量）：
+创建 `server/.env` 文件：
 
 ```env
+# AI 服务配置
 OPENAI_API_KEY=your-api-key
 OPENAI_BASE_URL=https://your-api-endpoint/v1
-AI_MODEL=your-model-name
+OPENAI_MODEL=your-model-name
+PORT=7301
+
+# 数据库配置（SQLite 开发环境）
+DATABASE_URL="file:./prisma/data/book-graph.db"
+
+# 生产环境使用 PostgreSQL
+# DATABASE_URL="postgresql://user:password@localhost:5432/bookgraph"
 ```
 
-支持任何 OpenAI 兼容的 API 端点（如 OpenClaw、通义千问、DeepSeek 等）。
+### 3. 初始化数据库
 
-### 3. 运行
+```bash
+cd server
+npx prisma migrate dev
+```
+
+### 4. 运行
 
 ```bash
 # 启动后端（终端 1）
@@ -53,12 +67,12 @@ cd client
 npm run dev
 ```
 
-- 前端: http://localhost:5173
-- 后端 API: http://localhost:3001
+- 前端: http://localhost:7300
+- 后端 API: http://localhost:7301
 
-### 4. 使用
+### 5. 使用
 
-1. 打开 http://localhost:5173
+1. 打开 http://localhost:7300
 2. 上传 EPUB 或 TXT 文件
 3. 等待 AI 逐章分析（大文件需要一些时间）
 4. 拖动时间轴查看不同章节的人物关系
@@ -69,12 +83,19 @@ npm run dev
 ```
 book-graph/
 ├── server/                 # 后端 Express 服务
+│   ├── prisma/             # Prisma ORM 配置
+│   │   ├── schema.prisma   # 数据库模型定义
+│   │   ├── migrations/     # 数据库迁移文件
+│   │   └── data/           # SQLite 数据库文件
 │   ├── src/
 │   │   ├── index.ts        # 入口，启动服务器
 │   │   ├── types.ts        # TypeScript 类型定义
 │   │   ├── parser.ts       # EPUB/TXT 文件解析
 │   │   ├── analyzer.ts     # AI 分析模块
-│   │   └── routes.ts       # API 路由
+│   │   ├── routes.ts       # API 路由
+│   │   └── db/             # 数据库访问层
+│   │       ├── index.ts    # Prisma client 初始化
+│   │       └── repository.ts # 数据访问封装
 │   └── package.json
 ├── client/                 # 前端 React 应用
 │   ├── src/
@@ -83,22 +104,65 @@ book-graph/
 │   │   ├── hooks/          # React Hooks
 │   │   └── types/          # 类型定义
 │   └── package.json
-├── uploads/                # 上传文件临时目录
-├── data/                   # 分析结果存储
+├── uploads/                # 上传文件临时目录（gitignored）
 ├── PLAN.md                 # 产品设计文档
 └── README.md
 ```
+
+## 数据库表结构
+
+| 表名 | 说明 |
+|------|------|
+| books | 书籍主表 |
+| chapters | 章节分析结果 |
+| characters | 人物主表 |
+| character_aliases | 别名历史（记录首次出现章节） |
+| character_descriptions | 简介历史（随章节更新） |
+| character_appearances | 出场记录 |
+| chapter_characters | 章节人物关联 |
+| chapter_relations | 章节级关系 |
+| book_relations | 全局关系（合并视图） |
+| analysis_tasks | 分析任务状态 |
 
 ## API 接口
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/upload` | 上传并分析电子书 |
+| GET | `/api/tasks` | 获取分析任务列表 |
+| GET | `/api/tasks/:id` | 获取单个任务状态 |
 | GET | `/api/books` | 获取已分析书籍列表 |
 | GET | `/api/books/:id` | 获取书籍详细信息 |
 | GET | `/api/books/:id/graph?chapter=N` | 获取截至第 N 章的图谱数据 |
-| GET | `/api/books/:id/characters/:name` | 获取人物详情 |
+| GET | `/api/books/:id/characters/:name?chapter=N` | 获取人物详情（按章节过滤） |
 | DELETE | `/api/books/:id` | 删除书籍数据 |
+
+## 切换到 PostgreSQL
+
+1. 修改 `server/.env`：
+   ```env
+   DATABASE_URL="postgresql://user:password@localhost:5432/bookgraph"
+   ```
+
+2. 安装 PostgreSQL adapter：
+   ```bash
+   npm install @prisma/adapter-pg pg
+   ```
+
+3. 更新 `server/src/db/index.ts`：
+   ```typescript
+   import { PrismaPg } from '@prisma/adapter-pg';
+   import { Pool } from 'pg';
+   
+   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+   const adapter = new PrismaPg(pool);
+   export const prisma = new PrismaClient({ adapter });
+   ```
+
+4. 运行迁移：
+   ```bash
+   npx prisma migrate dev
+   ```
 
 ## 待开发
 
