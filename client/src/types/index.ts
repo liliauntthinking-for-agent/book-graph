@@ -12,6 +12,7 @@ export interface Relation {
   type: string;
   strength: number;
   summary: string;
+  chapter?: number;  // 关系出现的章节
 }
 
 export interface ChapterInfo {

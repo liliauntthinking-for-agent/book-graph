@@ -20,7 +20,7 @@ function App() {
   const [analysisTasks, setAnalysisTasks] = useState<AnalysisTask[]>([]);
 
   const { error, getGraphData, getBook, getBooks, getTasks, deleteBook } = useApi();
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 加载历史书籍和分析任务
   useEffect(() => {
@@ -101,7 +101,7 @@ function App() {
   }, [getBook, getGraphData]);
 
   // 处理文件上传成功（上传后立即返回，不等待分析完成）
-  const handleUploadSuccess = useCallback(async (bookId: string) => {
+  const handleUploadSuccess = useCallback(async (_bookId: string) => {
     // 刷新任务列表，显示新上传的任务
     const tasks = await getTasks();
     setAnalysisTasks(tasks);
@@ -230,9 +230,7 @@ function App() {
                         {task.status !== 'pending' && task.status !== 'failed' && (
                           <div className="w-full bg-gray-200 rounded-full h-2">
                             <div
-                              className={`h-2 rounded-full transition-all duration-300 ${
-                                task.status === 'failed' ? 'bg-red-500' : 'bg-primary-500'
-                              }`}
+                              className="h-2 rounded-full transition-all duration-300 bg-primary-500"
                               style={{ width: `${task.progress}%` }}
                             ></div>
                           </div>

@@ -709,25 +709,14 @@ export function buildBookData(
       for (const rel of analysis.relations) {
         if (rel.from === name || rel.to === name) {
           const otherPerson = rel.from === name ? rel.to : rel.from;
-          const key = otherPerson;  // 只用人物名作为key，合并同一人物对的多个关系
 
-          if (relationMap.has(key)) {
-            const existing = relationMap.get(key)!;
-            // 合并 type（用 / 分隔）
-            const types = new Set<string>();
-            existing.type.split('/').forEach(t => types.add(t.trim()));
-            rel.type.split('/').forEach(t => types.add(t.trim()));
-            existing.type = Array.from(types).join('/');
-            // 更新强度（取最大）
-            existing.strength = Math.max(existing.strength, rel.strength);
-          } else {
-            relationMap.set(key, {
-              to: otherPerson,
-              type: rel.type,
-              strength: rel.strength,
-              chapter: analysis.chapterIndex
-            });
-          }
+          // 不合并，保留多条关系记录
+          relationMap.set(`${otherPerson}-${analysis.chapterIndex}`, {
+            to: otherPerson,
+            type: rel.type,
+            strength: rel.strength,
+            chapter: analysis.chapterIndex
+          });
         }
       }
     }
@@ -759,7 +748,7 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   relations: Relation[];
 } {
   const characters = new Map<string, Character>();
-  const relationMap = new Map<string, Relation>();
+  const relations: Relation[] = [];  // 直接用数组，不合并
   const WEIGHT_MAX = 1000;
   const WEIGHT_GAIN = 10;
   const WEIGHT_DECAY = 1;
@@ -785,15 +774,9 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
       }
     }
 
-    // 累积关系
+    // 累积关系（不合并，保留多条记录）
     for (const rel of chapter.relations) {
-      const key = getRelationKey(rel.from, rel.to);
-      if (relationMap.has(key)) {
-        const existing = relationMap.get(key)!;
-        relationMap.set(key, mergeRelation(existing, rel));
-      } else {
-        relationMap.set(key, { ...rel });
-      }
+      relations.push({ ...rel, chapter: i });
     }
   }
 
@@ -806,7 +789,7 @@ export function getDataUpToChapter(bookData: BookData, chapterIndex: number): {
   }
 
   // 过滤关系（只保留两端人物权重都>0的关系）
-  const activeRelations = Array.from(relationMap.values()).filter(rel =>
+  const activeRelations = relations.filter(rel =>
     activeCharacters.has(rel.from) && activeCharacters.has(rel.to)
   );
 

@@ -62,13 +62,18 @@ function renderGraph(
     }));
 
   // 如果有选中人物，预计算其所有关系（用于悬停显示）
-  const selectedRelationsMap = new Map<string, { type: string; strength: number }>();
+  // 存储多条关系记录，显示时取 strength 最高且最新的
+  const selectedRelationsMap = new Map<string, Array<{ type: string; strength: number; chapter: number }>>();
   if (selectedCharacter) {
     for (const rel of relations) {
       if (rel.from === selectedCharacter && nodeMap.has(rel.to)) {
-        selectedRelationsMap.set(rel.to, { type: rel.type, strength: rel.strength });
+        const list = selectedRelationsMap.get(rel.to) || [];
+        list.push({ type: rel.type, strength: rel.strength, chapter: rel.chapter || 0 });
+        selectedRelationsMap.set(rel.to, list);
       } else if (rel.to === selectedCharacter && nodeMap.has(rel.from)) {
-        selectedRelationsMap.set(rel.from, { type: rel.type, strength: rel.strength });
+        const list = selectedRelationsMap.get(rel.from) || [];
+        list.push({ type: rel.type, strength: rel.strength, chapter: rel.chapter || 0 });
+        selectedRelationsMap.set(rel.from, list);
       }
     }
   }
@@ -160,10 +165,14 @@ function renderGraph(
   // 悬停显示关系（仅当有选中人物时）
   node.on('mouseover', function(_event, d) {
     if (selectedCharacter && selectedRelationsMap.has(d.name) && d.name !== selectedCharacter) {
-      const rel = selectedRelationsMap.get(d.name)!;
-      const text = rel.type;
-
-      tooltipDiv.text(text);
+      const relations = selectedRelationsMap.get(d.name)!;
+      // 取 strength 最高且最新的那条（strength 相同则取 chapter 最大）
+      const best = relations.reduce((prev, curr) => {
+        if (curr.strength > prev.strength) return curr;
+        if (curr.strength === prev.strength && curr.chapter > prev.chapter) return curr;
+        return prev;
+      });
+      tooltipDiv.text(best.type);
       tooltip
         .attr('x', (d.x || 0) - 100)
         .attr('y', (d.y || 0) - d.radius - 70)
