@@ -130,14 +130,14 @@ function App() {
       return;
     }
     try {
-      const res = await fetch(`/api/books/${bookInfo.id}/characters/${encodeURIComponent(name)}`);
+      const res = await fetch(`/api/books/${bookInfo.id}/characters/${encodeURIComponent(name)}?chapter=${currentChapter}`);
       if (res.ok) {
         setCharacterDetail(await res.json());
       }
     } catch (err) {
       console.error('获取人物详情失败:', err);
     }
-  }, [bookInfo]);
+  }, [bookInfo, currentChapter]);
 
   // 获取状态对应的颜色和图标
   const getStatusInfo = (status: AnalysisTask['status']) => {

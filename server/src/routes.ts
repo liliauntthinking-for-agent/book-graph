@@ -357,9 +357,10 @@ router.get('/books/:id/graph', (req, res) => {
   });
 });
 
-// 获取人物详情（直接返回预计算的数据）
+// 获取人物详情（根据章节过滤）
 router.get('/books/:id/characters/:name', (req, res) => {
   const { id, name } = req.params;
+  const chapterIndex = parseInt(req.query.chapter as string) || 0;
 
   let bookData = bookDataStore.get(id);
   if (!bookData) {
@@ -379,14 +380,36 @@ router.get('/books/:id/characters/:name', (req, res) => {
     return res.status(404).json({ error: '人物不存在' });
   }
 
-  // 直接返回预计算的数据
+  // 根据章节过滤出场记录和关系
+  const filteredAppearances = (character.appearances || []).filter(
+    a => a.chapterIndex <= chapterIndex
+  );
+
+  const filteredRelations = (character.relations || []).filter(
+    r => r.chapter <= chapterIndex
+  );
+
+  // 从多条关系中取最优的那条（strength 最高且最新）
+  const bestRelationsMap = new Map<string, { to: string; type: string; strength: number; chapter: number }>();
+  for (const rel of filteredRelations) {
+    const existing = bestRelationsMap.get(rel.to);
+    if (!existing) {
+      bestRelationsMap.set(rel.to, rel);
+    } else {
+      // strength 更高则替换，相同则取章节更大
+      if (rel.strength > existing.strength || (rel.strength === existing.strength && rel.chapter > existing.chapter)) {
+        bestRelationsMap.set(rel.to, rel);
+      }
+    }
+  }
+
   res.json({
     name: character.name,
     role: character.role,
     aliases: character.aliases || [],
     description: character.description || '',
-    appearances: character.appearances || [],
-    relations: character.relations || []
+    appearances: filteredAppearances,
+    relations: Array.from(bestRelationsMap.values())
   });
 });
 
