@@ -709,10 +709,16 @@ export function buildBookData(
       for (const rel of analysis.relations) {
         if (rel.from === name || rel.to === name) {
           const otherPerson = rel.from === name ? rel.to : rel.from;
-          const key = `${otherPerson}-${rel.type}`;
+          const key = otherPerson;  // 只用人物名作为key，合并同一人物对的多个关系
 
           if (relationMap.has(key)) {
             const existing = relationMap.get(key)!;
+            // 合并 type（用 / 分隔）
+            const types = new Set<string>();
+            existing.type.split('/').forEach(t => types.add(t.trim()));
+            rel.type.split('/').forEach(t => types.add(t.trim()));
+            existing.type = Array.from(types).join('/');
+            // 更新强度（取最大）
             existing.strength = Math.max(existing.strength, rel.strength);
           } else {
             relationMap.set(key, {
