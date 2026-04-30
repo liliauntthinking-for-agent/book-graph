@@ -504,7 +504,7 @@ function App() {
                   className="md:col-span-2 glass rounded-[2rem] p-6"
                 >
                   <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center mb-4 shadow-lg shadow-emerald-200/40">
-                    <ChartNetwork size={24} weight="duotone" className="text-white" />
+                    <Network size={24} weight="duotone" className="text-white" />
                   </div>
                   <h3 className="font-semibold text-slate-900 mb-1">3. 可视化</h3>
                   <p className="text-sm text-slate-600">交互式关系图谱</p>
@@ -604,7 +604,7 @@ function App() {
                           animate={{ scale: [1, 1.1, 1] }}
                           transition={{ duration: 2, repeat: Infinity }}
                         >
-                          <ChartNetwork size={64} weight="duotone" className="mx-auto mb-4 opacity-50" />
+                          <Network size={64} weight="duotone" className="mx-auto mb-4 opacity-50" />
                         </motion.div>
                         <p>本章暂无人物数据</p>
                       </div>
