@@ -14,7 +14,8 @@ import {
   FileText,
   Hammer,
   CheckCircle,
-  WarningCircle
+  WarningCircle,
+  Heart
 } from '@phosphor-icons/react';
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
@@ -300,11 +301,11 @@ function App() {
                   >
                     <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
                       {/* Demo header */}
-                      <div className="px-5 py-4 bg-slate-50 border-b border-slate-200">
+                      <div className="px-5 py-4 bg-gradient-to-r from-rose-50 to-teal-50 border-b border-slate-200">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-slate-200 flex items-center justify-center">
-                              <BookOpen size={20} weight="duotone" className="text-slate-500" />
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-400 to-rose-500 flex items-center justify-center">
+                              <BookOpen size={20} weight="duotone" className="text-white" />
                             </div>
                             <div>
                               <h3 className="font-semibold text-slate-900">红楼梦</h3>
@@ -312,14 +313,14 @@ function App() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600">15 人物</span>
-                            <span className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600">17 关系</span>
+                            <span className="px-2 py-1 rounded-lg bg-rose-100 text-rose-700">15 人物</span>
+                            <span className="px-2 py-1 rounded-lg bg-teal-100 text-teal-700">17 关系</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Demo graph */}
-                      <div className="h-[400px] relative bg-gradient-to-br from-slate-50 to-teal-50/30">
+                      <div className="h-[340px] relative bg-gradient-to-br from-slate-50 to-teal-50/30">
                         <GraphVisualization
                           characters={DEMO_CHARACTERS}
                           relations={DEMO_RELATIONS}
@@ -328,7 +329,7 @@ function App() {
                           isDemo={true}
                         />
                         {/* Overlay hint */}
-                        <div className="absolute bottom-4 left-4 right-4 text-center">
+                        <div className="absolute bottom-3 left-4 right-4 text-center">
                           <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -362,10 +363,11 @@ function App() {
 
                     {/* Floating badge */}
                     <motion.div
-                      animate={{ y: [0, -6, 0] }}
+                      animate={{ y: [0, -8, 0] }}
                       transition={{ duration: 3, repeat: Infinity }}
-                      className="absolute -top-3 -right-3 flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-800 text-white text-sm font-medium shadow-lg"
+                      className="absolute -top-3 -right-3 flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 text-white text-sm font-medium shadow-lg"
                     >
+                      <Heart size={14} weight="fill" />
                       示例
                     </motion.div>
                   </motion.div>
@@ -469,14 +471,14 @@ function App() {
                           className="bg-white rounded-xl border border-slate-200 cursor-pointer group hover:border-slate-300 hover:shadow-md transition-all"
                         >
                           {/* Content */}
-                          <div className="p-6">
+                          <div className="p-4">
                             {/* Header */}
-                            <div className="flex items-start gap-4 mb-4">
-                              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
-                                <BookOpen size={24} weight="duotone" className="text-slate-400 group-hover:text-teal-500" />
+                            <div className="flex items-start gap-3 mb-3">
+                              <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
+                                <BookOpen size={20} weight="duotone" className="text-slate-400 group-hover:text-teal-500" />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <h3 className="font-semibold text-lg text-slate-900 mb-1 truncate group-hover:text-teal-700 transition-colors">
+                                <h3 className="font-medium text-slate-900 mb-0.5 truncate group-hover:text-teal-700 transition-colors">
                                   {book.title}
                                 </h3>
                                 <span className="text-xs text-slate-400">
@@ -486,38 +488,38 @@ function App() {
                             </div>
 
                             {/* Stats */}
-                            <div className="grid grid-cols-3 gap-3 mb-4">
-                              <div className="text-center p-3 rounded-lg bg-slate-50">
-                                <div className="text-2xl font-bold text-slate-900">
+                            <div className="grid grid-cols-3 gap-2 mb-3">
+                              <div className="text-center py-2 rounded-lg bg-slate-50">
+                                <div className="text-lg font-bold text-slate-900">
                                   {book.characterCount || '--'}
                                 </div>
-                                <div className="text-xs text-slate-500 mt-1">人物</div>
+                                <div className="text-xs text-slate-500">人物</div>
                               </div>
-                              <div className="text-center p-3 rounded-lg bg-slate-50">
-                                <div className="text-2xl font-bold text-slate-900">
+                              <div className="text-center py-2 rounded-lg bg-slate-50">
+                                <div className="text-lg font-bold text-slate-900">
                                   {book.relationCount || '--'}
                                 </div>
-                                <div className="text-xs text-slate-500 mt-1">关系</div>
+                                <div className="text-xs text-slate-500">关系</div>
                               </div>
-                              <div className="text-center p-3 rounded-lg bg-slate-50">
-                                <div className="text-2xl font-bold text-slate-900">
+                              <div className="text-center py-2 rounded-lg bg-slate-50">
+                                <div className="text-lg font-bold text-slate-900">
                                   {book.totalChapters}
                                 </div>
-                                <div className="text-xs text-slate-500 mt-1">章节</div>
+                                <div className="text-xs text-slate-500">章节</div>
                               </div>
                             </div>
 
                             {/* Footer */}
-                            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                               <button
                                 onClick={(e) => handleDeleteBook(book.id, e)}
-                                className="flex items-center gap-1 px-3 py-1.5 text-sm text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                className="flex items-center gap-1 px-2 py-1 text-xs text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
                               >
                                 <Trash size={14} />
                                 删除
                               </button>
-                              <div className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm font-medium group-hover:bg-teal-50 group-hover:text-teal-700 transition-colors">
-                                查看图谱
+                              <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm font-medium group-hover:bg-teal-50 group-hover:text-teal-700 transition-colors">
+                                查看
                                 <ArrowRight size={14} weight="duotone" />
                               </div>
                             </div>
