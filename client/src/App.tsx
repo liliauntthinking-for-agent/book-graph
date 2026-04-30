@@ -4,7 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Brain,
-  ChartNetwork,
+  Network,
   Clock,
   Spinner,
   Trash,
@@ -283,7 +283,7 @@ function App() {
                       <span>AI 智能分析</span>
                     </div>
                     <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <ChartNetwork size={20} weight="duotone" className="text-teal-500" />
+                      <Network size={20} weight="duotone" className="text-teal-500" />
                       <span>可视化图谱</span>
                     </div>
                   </div>
@@ -566,7 +566,7 @@ function App() {
               >
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="font-semibold text-slate-900 flex items-center gap-2">
-                    <ChartNetwork size={20} weight="duotone" className="text-teal-500" />
+                    <Network size={20} weight="duotone" className="text-teal-500" />
                     人物关系网络
                   </h3>
                   <div className="flex items-center gap-4 text-sm">

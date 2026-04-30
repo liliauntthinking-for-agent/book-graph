@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ClockCounter, ArrowRight } from '@phosphor-icons/react';
+import { Clock, ArrowRight } from '@phosphor-icons/react';
 
 interface TimelineSliderProps {
   totalChapters: number;
@@ -71,7 +71,7 @@ function TimelineSlider({ totalChapters, currentChapter, onChapterChange }: Time
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center">
-            <ClockCounter size={20} weight="duotone" className="text-white" />
+            <Clock size={20} weight="duotone" className="text-white" />
           </div>
           <div>
             <h3 className="text-lg font-semibold text-slate-800">时间轴控制</h3>
