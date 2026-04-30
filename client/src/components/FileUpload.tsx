@@ -1,135 +1,142 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { UploadSimple, CloudArrowUp, CheckCircle, Info } from '@phosphor-icons/react';
 
 interface FileUploadProps {
-  onUploadSuccess: (bookId: string) => void
+  onUploadSuccess: (bookId: string) => void;
 }
 
 function FileUpload({ onUploadSuccess }: FileUploadProps) {
-  const [isDragging, setIsDragging] = useState(false)
-  const [isUploading, setIsUploading] = useState(false)
-  const [uploadMessage, setUploadMessage] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragging(true)
-  }, [])
+    e.preventDefault();
+    setIsDragging(true);
+  }, []);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragging(false)
-  }, [])
+    e.preventDefault();
+    setIsDragging(false);
+  }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragging(false)
+    e.preventDefault();
+    setIsDragging(false);
 
-    const files = e.dataTransfer.files
+    const files = e.dataTransfer.files;
     if (files.length > 0) {
-      handleFile(files[0])
+      handleFile(files[0]);
     }
-  }, [])
+  }, []);
 
   const handleFileInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
+    const files = e.target.files;
     if (files && files.length > 0) {
-      handleFile(files[0])
+      handleFile(files[0]);
     }
-  }, [])
+  }, []);
 
   const handleFile = async (file: File) => {
-    const allowedTypes = ['.epub', '.txt']
-    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
+    const allowedTypes = ['.epub', '.txt'];
+    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
 
     if (!allowedTypes.includes(fileExt)) {
-      setError('只支持 EPUB 和 TXT 格式的文件')
-      return
+      setError('只支持 EPUB 和 TXT 格式的文件');
+      return;
     }
 
     if (file.size > 50 * 1024 * 1024) {
-      setError('文件大小不能超过 50MB')
-      return
+      setError('文件大小不能超过 50MB');
+      return;
     }
 
-    setIsUploading(true)
-    setUploadMessage('正在上传...')
-    setError(null)
+    setIsUploading(true);
+    setUploadMessage('正在上传...');
+    setError(null);
 
     try {
-      const formData = new FormData()
-      formData.append('file', file)
+      const formData = new FormData();
+      formData.append('file', file);
 
       const response = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
-      })
+      });
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.message || '上传失败')
+        const errorData = await response.json();
+        throw new Error(errorData.message || '上传失败');
       }
 
-      const data = await response.json()
+      const data = await response.json();
 
       if (data.success) {
-        setUploadMessage('上传成功！已开始后台分析')
-        onUploadSuccess(data.bookId)
+        setUploadMessage('上传成功！已开始后台分析');
+        onUploadSuccess(data.bookId);
 
-        // 3秒后清除消息
         setTimeout(() => {
-          setUploadMessage('')
-          setIsUploading(false)
-        }, 3000)
+          setUploadMessage('');
+          setIsUploading(false);
+        }, 3000);
       } else {
-        throw new Error('上传失败')
+        throw new Error('上传失败');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '上传过程中发生错误')
-      setIsUploading(false)
-      setUploadMessage('')
+      setError(err instanceof Error ? err.message : '上传过程中发生错误');
+      setIsUploading(false);
+      setUploadMessage('');
     }
-  }
+  };
 
   return (
-    <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8">
-      <div
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 100, damping: 20 }}
+      className="glass rounded-[2rem] shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-8 max-w-2xl mx-auto"
+    >
+      <motion.div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
+        whileHover={{ scale: 1.01 }}
+        animate={isDragging ? { scale: 1.02 } : {}}
         className={`
-          relative border-2 border-dashed rounded-xl p-12 text-center
-          transition-all duration-200 ease-in-out
+          relative border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-200
           ${isDragging
-            ? 'border-primary-500 bg-primary-50'
-            : 'border-gray-300 hover:border-gray-400 bg-gray-50'
+            ? 'border-teal-400 bg-teal-50/50'
+            : 'border-slate-200 hover:border-teal-300 bg-slate-50/30'
           }
           ${isUploading ? 'pointer-events-none' : ''}
         `}
       >
-        <div className="mb-4">
-          <svg
-            className={`mx-auto h-16 w-16 ${isDragging ? 'text-primary-500' : 'text-gray-400'}`}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+        <motion.div
+          animate={isDragging ? { y: -10, scale: 1.1 } : { y: 0, scale: 1 }}
+          className="mb-6"
+        >
+          <motion.div
+            animate={isUploading ? { rotate: 360 } : {}}
+            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-            />
-          </svg>
-        </div>
+            {isUploading ? (
+              <CloudArrowUp size={64} weight="duotone" className={`mx-auto ${isDragging ? 'text-teal-500' : 'text-teal-400'}`} />
+            ) : (
+              <UploadSimple size={64} weight="duotone" className={`mx-auto ${isDragging ? 'text-teal-500' : 'text-slate-400'}`} />
+            )}
+          </motion.div>
+        </motion.div>
 
         <div className="space-y-2">
-          <h3 className="text-lg font-semibold text-gray-800">
+          <h3 className="text-xl font-semibold text-slate-800">
             {isUploading ? uploadMessage : '拖放文件到此处'}
           </h3>
           {!isUploading && (
             <>
-              <p className="text-sm text-gray-500">或者点击选择文件</p>
-              <p className="text-xs text-gray-400">支持 EPUB、TXT 格式，最大 50MB</p>
+              <p className="text-slate-600">或者点击选择文件</p>
+              <p className="text-sm text-slate-400">支持 EPUB、TXT 格式，最大 50MB</p>
             </>
           )}
         </div>
@@ -142,47 +149,46 @@ function FileUpload({ onUploadSuccess }: FileUploadProps) {
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
         )}
-      </div>
+      </motion.div>
 
       {error && (
-        <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-          <div className="flex items-center">
-            <svg className="h-5 w-5 text-red-400 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span className="text-red-700">{error}</span>
-          </div>
-        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mt-4 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-3"
+        >
+          <Info size={20} weight="fill" className="text-rose-500" />
+          <span className="text-rose-700">{error}</span>
+        </motion.div>
       )}
 
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-600">
-        <div className="flex items-start space-x-2">
-          <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>自动识别章节结构</span>
-        </div>
-        <div className="flex items-start space-x-2">
-          <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>提取人物关系网络</span>
-        </div>
-        <div className="flex items-start space-x-2">
-          <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>后台异步分析</span>
-        </div>
-        <div className="flex items-start space-x-2">
-          <svg className="h-5 w-5 text-primary-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>可视化时间轴演进</span>
-        </div>
-      </div>
-    </div>
-  )
+      {/* Features list */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.2 }}
+        className="mt-8 grid grid-cols-2 gap-3"
+      >
+        {[
+          '自动识别章节结构',
+          '提取人物关系网络',
+          '后台异步分析',
+          '可视化时间轴演进'
+        ].map((text, i) => (
+          <motion.div
+            key={text}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.3 + i * 0.08 }}
+            className="flex items-center gap-2 text-sm text-slate-600"
+          >
+            <CheckCircle size={18} weight="duotone" className="text-teal-500" />
+            <span>{text}</span>
+          </motion.div>
+        ))}
+      </motion.div>
+    </motion.div>
+  );
 }
 
-export default FileUpload
+export default FileUpload;
