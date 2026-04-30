@@ -20,6 +20,7 @@ import {
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
 import { GraphVisualization } from './components/GraphVisualization';
+import { DemoGraphVisualization } from './components/DemoGraphVisualization';
 import TimelineSlider from './components/TimelineSlider';
 import CharacterList from './components/CharacterList';
 import { CharacterDetail } from './components/CharacterDetail';
@@ -321,12 +322,9 @@ function App() {
 
                       {/* Demo graph */}
                       <div className="h-[340px] relative bg-gradient-to-br from-slate-50 to-teal-50/30">
-                        <GraphVisualization
+                        <DemoGraphVisualization
                           characters={DEMO_CHARACTERS}
                           relations={DEMO_RELATIONS}
-                          selectedCharacter={null}
-                          onSelectCharacter={() => {}}
-                          isDemo={true}
                         />
                         {/* Overlay hint */}
                         <div className="absolute bottom-3 left-4 right-4 text-center">
