@@ -43,12 +43,20 @@ function renderGraph(
 
   svg.selectAll('*').remove();
 
+  // Add subtle padding for demo to prevent nodes from being cut off
+  const padding = isDemo ? 30 : 0;
+  const effectiveWidth = width - padding * 2;
+  const effectiveHeight = height - padding * 2;
+
   const nodes: NodeDatum[] = characters.map(c => ({
     id: c.name,
     name: c.name,
     role: c.role,
     weight: c.weight || 10,
     radius: getWeightSize(c.weight || 10),
+    // Initialize positions at center with slight random offset
+    x: effectiveWidth / 2 + padding + (Math.random() - 0.5) * 80,
+    y: effectiveHeight / 2 + padding + (Math.random() - 0.5) * 60,
   }));
 
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
@@ -78,10 +86,13 @@ function renderGraph(
   }
 
   const simulation = d3.forceSimulation<NodeDatum>(nodes)
-    .force('link', d3.forceLink<NodeDatum, LinkDatum>(links).id(d => d.id).distance(120))
-    .force('charge', d3.forceManyBody().strength(-400))
-    .force('center', d3.forceCenter(width / 2, height / 2))
-    .force('collision', d3.forceCollide<NodeDatum>().radius(d => d.radius + 15));
+    .force('link', d3.forceLink<NodeDatum, LinkDatum>(links).id(d => d.id).distance(80))
+    .force('charge', d3.forceManyBody().strength(-300))
+    .force('center', d3.forceCenter(effectiveWidth / 2 + padding, effectiveHeight / 2 + padding))
+    .force('collision', d3.forceCollide<NodeDatum>().radius(d => d.radius + 8));
+
+  // Run simulation for more iterations to stabilize
+  simulation.tick(50);
 
   const linkGroup = svg.append('g').attr('class', 'links');
   const link = linkGroup
@@ -132,10 +143,10 @@ function renderGraph(
   node.append('text')
     .text(d => d.name)
     .attr('text-anchor', 'middle')
-    .attr('dy', d => d.radius + 20)
-    .attr('font-size', '13px')
+    .attr('dy', d => d.radius + 14)
+    .attr('font-size', '12px')
     .attr('font-weight', '500')
-    .attr('fill', '#374151');
+    .attr('fill', '#475569');
 
   const tooltip = svg.append('foreignObject')
     .attr('class', 'tooltip')
@@ -241,16 +252,17 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
   }, []);
 
   const getWeightSize = useCallback((weight: number): number => {
-    const MIN_RADIUS = 14;
-    const MAX_RADIUS = 38;
+    // Smaller nodes for better fit
+    const MIN_RADIUS = isDemo ? 8 : 12;
+    const MAX_RADIUS = isDemo ? 20 : 28;
     const MAX_WEIGHT = 1000;
     const radius = MIN_RADIUS + (weight / MAX_WEIGHT) * (MAX_RADIUS - MIN_RADIUS);
     return Math.round(radius);
-  }, []);
+  }, [isDemo]);
 
   const getWeightSizeFullscreen = useCallback((weight: number): number => {
-    const MIN_RADIUS = 18;
-    const MAX_RADIUS = 48;
+    const MIN_RADIUS = 14;
+    const MAX_RADIUS = 36;
     const MAX_WEIGHT = 1000;
     const radius = MIN_RADIUS + (weight / MAX_WEIGHT) * (MAX_RADIUS - MIN_RADIUS);
     return Math.round(radius);
