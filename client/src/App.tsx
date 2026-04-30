@@ -335,7 +335,7 @@ function App() {
                             transition={{ delay: 0.8 }}
                             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm text-sm text-slate-600"
                           >
-                            <Confetti size={16} weight="duotone" className="text-teal-500" />
+                            <ArrowRight size={16} weight="duotone" className="text-teal-500" />
                             上传书籍即可生成类似图谱
                           </motion.div>
                         </div>
