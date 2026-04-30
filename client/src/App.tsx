@@ -14,10 +14,7 @@ import {
   FileText,
   Hammer,
   CheckCircle,
-  WarningCircle,
-  Users,
-  Heart,
-  Confetti
+  WarningCircle
 } from '@phosphor-icons/react';
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
@@ -28,26 +25,23 @@ import { CharacterDetail } from './components/CharacterDetail';
 import { useApi, AnalysisTask } from './hooks/useApi';
 import type { Character, Relation, BookInfo, CharacterDetail as CharacterDetailType } from './types';
 
-// 示例数据 - 红楼梦人物关系
+// 示例数据 - 红楼梦人物关系（较小权重用于展示）
 const DEMO_CHARACTERS: Character[] = [
-  { name: '贾宝玉', role: '主角', weight: 950 },
-  { name: '林黛玉', role: '主角', weight: 850 },
-  { name: '薛宝钗', role: '主角', weight: 800 },
-  { name: '王熙凤', role: '配角', weight: 700 },
-  { name: '贾母', role: '配角', weight: 600 },
-  { name: '贾政', role: '配角', weight: 500 },
-  { name: '王夫人', role: '配角', weight: 450 },
-  { name: '史湘云', role: '配角', weight: 400 },
-  { name: '探春', role: '配角', weight: 350 },
-  { name: '迎春', role: '配角', weight: 300 },
-  { name: '惜春', role: '配角', weight: 280 },
-  { name: '妙玉', role: '配角', weight: 250 },
-  { name: '袭人', role: '配角', weight: 220 },
-  { name: '晴雯', role: '配角', weight: 200 },
-  { name: '紫鹃', role: '配角', weight: 180 },
-  { name: '贾琏', role: '配角', weight: 160 },
-  { name: '平儿', role: '配角', weight: 140 },
-  { name: '刘姥姥', role: '配角', weight: 120 },
+  { name: '贾宝玉', role: '主角', weight: 500 },
+  { name: '林黛玉', role: '主角', weight: 450 },
+  { name: '薛宝钗', role: '主角', weight: 420 },
+  { name: '王熙凤', role: '配角', weight: 350 },
+  { name: '贾母', role: '配角', weight: 300 },
+  { name: '贾政', role: '配角', weight: 250 },
+  { name: '王夫人', role: '配角', weight: 220 },
+  { name: '史湘云', role: '配角', weight: 200 },
+  { name: '探春', role: '配角', weight: 180 },
+  { name: '迎春', role: '配角', weight: 160 },
+  { name: '惜春', role: '配角', weight: 140 },
+  { name: '妙玉', role: '配角', weight: 120 },
+  { name: '袭人', role: '配角', weight: 110 },
+  { name: '晴雯', role: '配角', weight: 100 },
+  { name: '紫鹃', role: '配角', weight: 90 },
 ];
 
 const DEMO_RELATIONS: Relation[] = [
@@ -62,17 +56,12 @@ const DEMO_RELATIONS: Relation[] = [
   { from: '贾宝玉', to: '晴雯', type: '主仆', strength: 3, chapter: 1 },
   { from: '林黛玉', to: '贾母', type: '祖孙', strength: 4, chapter: 1 },
   { from: '林黛玉', to: '紫鹃', type: '主仆', strength: 4, chapter: 1 },
-  { from: '王熙凤', to: '贾琏', type: '夫妻', strength: 4, chapter: 1 },
-  { from: '王熙凤', to: '平儿', type: '主仆', strength: 3, chapter: 1 },
   { from: '王熙凤', to: '贾母', type: '祖孙', strength: 3, chapter: 1 },
   { from: '贾母', to: '史湘云', type: '祖孙', strength: 3, chapter: 1 },
   { from: '贾宝玉', to: '史湘云', type: '兄妹', strength: 3, chapter: 1 },
   { from: '贾宝玉', to: '探春', type: '兄妹', strength: 3, chapter: 1 },
-  { from: '贾宝玉', to: '迎春', type: '兄妹', strength: 2, chapter: 1 },
-  { from: '贾宝玉', to: '惜春', type: '兄妹', strength: 2, chapter: 1 },
   { from: '探春', to: '王夫人', type: '母女', strength: 3, chapter: 1 },
   { from: '妙玉', to: '贾宝玉', type: '知己', strength: 2, chapter: 1 },
-  { from: '刘姥姥', to: '王熙凤', type: '远亲', strength: 2, chapter: 1 },
 ];
 
 const fadeUp = {
@@ -311,11 +300,11 @@ function App() {
                   >
                     <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
                       {/* Demo header */}
-                      <div className="px-5 py-4 bg-gradient-to-r from-rose-50 to-teal-50 border-b border-slate-200">
+                      <div className="px-5 py-4 bg-slate-50 border-b border-slate-200">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-400 to-rose-500 flex items-center justify-center">
-                              <BookOpen size={20} weight="duotone" className="text-white" />
+                            <div className="w-10 h-10 rounded-xl bg-slate-200 flex items-center justify-center">
+                              <BookOpen size={20} weight="duotone" className="text-slate-500" />
                             </div>
                             <div>
                               <h3 className="font-semibold text-slate-900">红楼梦</h3>
@@ -323,8 +312,8 @@ function App() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="px-2 py-1 rounded-lg bg-rose-100 text-rose-700">18 人物</span>
-                            <span className="px-2 py-1 rounded-lg bg-teal-100 text-teal-700">23 关系</span>
+                            <span className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600">15 人物</span>
+                            <span className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600">17 关系</span>
                           </div>
                         </div>
                       </div>
@@ -371,13 +360,12 @@ function App() {
                       </div>
                     </div>
 
-                    {/* Floating badges */}
+                    {/* Floating badge */}
                     <motion.div
-                      animate={{ y: [0, -8, 0] }}
+                      animate={{ y: [0, -6, 0] }}
                       transition={{ duration: 3, repeat: Infinity }}
-                      className="absolute -top-3 -right-3 flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 text-white text-sm font-medium shadow-lg"
+                      className="absolute -top-3 -right-3 flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-800 text-white text-sm font-medium shadow-lg"
                     >
-                      <Heart size={14} weight="fill" />
                       示例
                     </motion.div>
                   </motion.div>
@@ -476,83 +464,61 @@ function App() {
                           initial={{ opacity: 0, y: 20 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: i * 0.1 }}
-                          whileHover={{ y: -4 }}
+                          whileHover={{ y: -2 }}
                           onClick={() => handleSelectHistoryBook(book.id)}
-                          className="bg-white rounded-2xl shadow-sm border border-slate-200 cursor-pointer group overflow-hidden hover:shadow-lg hover:border-teal-200 transition-all"
+                          className="bg-white rounded-xl border border-slate-200 cursor-pointer group hover:border-slate-300 hover:shadow-md transition-all"
                         >
-                          {/* Book cover gradient */}
-                          <div className="h-24 bg-gradient-to-br from-teal-400 via-cyan-400 to-emerald-400 relative">
-                            <motion.div
-                              whileHover={{ scale: 1.1 }}
-                              className="absolute right-4 top-4 w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center"
-                            >
-                              <BookOpen size={28} weight="duotone" className="text-white" />
-                            </motion.div>
-                          </div>
-
                           {/* Content */}
-                          <div className="p-5">
-                            <h3 className="font-semibold text-lg text-slate-900 mb-2 group-hover:text-teal-700 transition-colors">
-                              {book.title}
-                            </h3>
-
-                            <div className="flex items-center gap-4 mb-4">
-                              <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                                <Users size={16} weight="duotone" className="text-teal-500" />
-                                <span>{book.characterCount || '--'} 人物</span>
+                          <div className="p-6">
+                            {/* Header */}
+                            <div className="flex items-start gap-4 mb-4">
+                              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
+                                <BookOpen size={24} weight="duotone" className="text-slate-400 group-hover:text-teal-500" />
                               </div>
-                              <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                                <Network size={16} weight="duotone" className="text-teal-500" />
-                                <span>{book.relationCount || '--'} 关系</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                                <BookOpen size={16} weight="duotone" className="text-teal-500" />
-                                <span>{book.totalChapters} 章</span>
+                              <div className="flex-1 min-w-0">
+                                <h3 className="font-semibold text-lg text-slate-900 mb-1 truncate group-hover:text-teal-700 transition-colors">
+                                  {book.title}
+                                </h3>
+                                <span className="text-xs text-slate-400">
+                                  {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
+                                </span>
                               </div>
                             </div>
 
-                            {/* Stats bars */}
-                            <div className="space-y-2 mb-4">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs text-slate-500 w-16">人物密度</span>
-                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                  <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: '70%' }}
-                                    transition={{ delay: i * 0.1 + 0.2 }}
-                                    className="h-full bg-gradient-to-r from-teal-400 to-cyan-400 rounded-full"
-                                  />
+                            {/* Stats */}
+                            <div className="grid grid-cols-3 gap-3 mb-4">
+                              <div className="text-center p-3 rounded-lg bg-slate-50">
+                                <div className="text-2xl font-bold text-slate-900">
+                                  {book.characterCount || '--'}
                                 </div>
+                                <div className="text-xs text-slate-500 mt-1">人物</div>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs text-slate-500 w-16">关系复杂度</span>
-                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                  <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: '85%' }}
-                                    transition={{ delay: i * 0.1 + 0.3 }}
-                                    className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
-                                  />
+                              <div className="text-center p-3 rounded-lg bg-slate-50">
+                                <div className="text-2xl font-bold text-slate-900">
+                                  {book.relationCount || '--'}
                                 </div>
+                                <div className="text-xs text-slate-500 mt-1">关系</div>
+                              </div>
+                              <div className="text-center p-3 rounded-lg bg-slate-50">
+                                <div className="text-2xl font-bold text-slate-900">
+                                  {book.totalChapters}
+                                </div>
+                                <div className="text-xs text-slate-500 mt-1">章节</div>
                               </div>
                             </div>
 
                             {/* Footer */}
-                            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                              <span className="text-xs text-slate-400">
-                                {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={(e) => handleDeleteBook(book.id, e)}
-                                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
-                                >
-                                  <Trash size={16} />
-                                </button>
-                                <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700 text-sm font-medium group-hover:bg-teal-100 transition-colors">
-                                  查看图谱
-                                  <ArrowRight size={14} weight="duotone" />
-                                </div>
+                            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                              <button
+                                onClick={(e) => handleDeleteBook(book.id, e)}
+                                className="flex items-center gap-1 px-3 py-1.5 text-sm text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                              >
+                                <Trash size={14} />
+                                删除
+                              </button>
+                              <div className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm font-medium group-hover:bg-teal-50 group-hover:text-teal-700 transition-colors">
+                                查看图谱
+                                <ArrowRight size={14} weight="duotone" />
                               </div>
                             </div>
                           </div>
