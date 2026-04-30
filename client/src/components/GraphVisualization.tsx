@@ -9,6 +9,7 @@ interface GraphVisualizationProps {
   relations: Relation[];
   selectedCharacter: string | null;
   onSelectCharacter: (name: string | null) => void;
+  isDemo?: boolean;
 }
 
 interface NodeDatum extends d3.SimulationNodeDatum {
@@ -33,7 +34,8 @@ function renderGraph(
   selectedCharacter: string | null,
   onSelectCharacter: (name: string | null) => void,
   getRoleColor: (role: string) => string,
-  getWeightSize: (weight: number) => number
+  getWeightSize: (weight: number) => number,
+  isDemo: boolean = false
 ): d3.Simulation<NodeDatum, LinkDatum> {
   const svg = d3.select(svgElement);
   const width = svgElement.clientWidth;
@@ -98,8 +100,11 @@ function renderGraph(
     .enter()
     .append('g')
     .attr('class', 'node')
-    .style('cursor', 'pointer')
-    .call(d3.drag<SVGGElement, NodeDatum>()
+    .style('cursor', isDemo ? 'default' : 'pointer');
+
+  // Only enable drag for non-demo
+  if (!isDemo) {
+    node.call(d3.drag<SVGGElement, NodeDatum>()
       .on('start', (event, d) => {
         if (!event.active) simulation.alphaTarget(0.3).restart();
         d.fx = d.x;
@@ -115,6 +120,7 @@ function renderGraph(
         d.fy = null;
       })
     );
+  }
 
   node.append('circle')
     .attr('r', d => d.radius)
@@ -147,34 +153,37 @@ function renderGraph(
     .style('font-weight', '500')
     .style('text-align', 'center');
 
-  node.on('click', (event, d) => {
-    event.stopPropagation();
-    onSelectCharacter(d.name);
-  });
+  // Only add interactivity for non-demo
+  if (!isDemo) {
+    node.on('click', (event, d) => {
+      event.stopPropagation();
+      onSelectCharacter(d.name);
+    });
 
-  node.on('mouseover', function(_event, d) {
-    if (selectedCharacter && selectedRelationsMap.has(d.name) && d.name !== selectedCharacter) {
-      const relations = selectedRelationsMap.get(d.name)!;
-      const best = relations.reduce((prev, curr) => {
-        if (curr.strength > prev.strength) return curr;
-        if (curr.strength === prev.strength && curr.chapter > prev.chapter) return curr;
-        return prev;
-      });
-      tooltipDiv.text(best.type);
-      tooltip
-        .attr('x', (d.x || 0) - 100)
-        .attr('y', (d.y || 0) - d.radius - 60)
-        .style('opacity', 1);
-    }
-  });
+    node.on('mouseover', function(_event, d) {
+      if (selectedCharacter && selectedRelationsMap.has(d.name) && d.name !== selectedCharacter) {
+        const relations = selectedRelationsMap.get(d.name)!;
+        const best = relations.reduce((prev, curr) => {
+          if (curr.strength > prev.strength) return curr;
+          if (curr.strength === prev.strength && curr.chapter > prev.chapter) return curr;
+          return prev;
+        });
+        tooltipDiv.text(best.type);
+        tooltip
+          .attr('x', (d.x || 0) - 100)
+          .attr('y', (d.y || 0) - d.radius - 60)
+          .style('opacity', 1);
+      }
+    });
 
-  node.on('mouseout', () => {
-    tooltip.style('opacity', 0);
-  });
+    node.on('mouseout', () => {
+      tooltip.style('opacity', 0);
+    });
 
-  svg.on('click', () => {
-    onSelectCharacter(null);
-  });
+    svg.on('click', () => {
+      onSelectCharacter(null);
+    });
+  }
 
   if (selectedCharacter) {
     node.selectAll('circle')
@@ -208,6 +217,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
   relations,
   selectedCharacter,
   onSelectCharacter,
+  isDemo = false,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const fullscreenSvgRef = useRef<SVGSVGElement>(null);
@@ -260,7 +270,8 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       selectedCharacter,
       onSelectCharacter,
       getRoleColor,
-      getWeightSize
+      getWeightSize,
+      isDemo
     );
 
     return () => {
@@ -268,7 +279,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         simulationRef.current.stop();
       }
     };
-  }, [characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSize]);
+  }, [characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSize, isDemo]);
 
   useEffect(() => {
     if (!isFullscreen || !fullscreenSvgRef.current || characters.length === 0) return;
@@ -284,7 +295,8 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       selectedCharacter,
       onSelectCharacter,
       getRoleColor,
-      getWeightSizeFullscreen
+      getWeightSizeFullscreen,
+      isDemo
     );
 
     return () => {
@@ -292,7 +304,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         fullscreenSimulationRef.current.stop();
       }
     };
-  }, [isFullscreen, characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSizeFullscreen]);
+  }, [isFullscreen, characters, relations, selectedCharacter, onSelectCharacter, getRoleColor, getWeightSizeFullscreen, isDemo]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -313,15 +325,17 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
           className="w-full h-full"
           style={{ minHeight: '500px' }}
         />
-        <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          onClick={() => setIsFullscreen(true)}
-          className="absolute top-4 right-4 p-2.5 glass rounded-xl shadow-lg hover:shadow-xl transition-shadow"
-          title="全屏查看"
-        >
-          <ArrowsOut size={20} weight="duotone" className="text-slate-600" />
-        </motion.button>
+        {!isDemo && (
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setIsFullscreen(true)}
+            className="absolute top-4 right-4 p-2.5 glass rounded-xl shadow-lg hover:shadow-xl transition-shadow"
+            title="全屏查看"
+          >
+            <ArrowsOut size={20} weight="duotone" className="text-slate-600" />
+          </motion.button>
+        )}
       </div>
 
       {/* Fullscreen view */}
