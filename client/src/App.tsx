@@ -26,29 +26,18 @@ import { useApi, AnalysisTask } from './hooks/useApi';
 import type { Character, Relation, BookInfo, CharacterDetail as CharacterDetailType } from './types';
 
 // Animation variants
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.08 }
-  }
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
+const fadeUp = {
+  hidden: { opacity: 0, y: 30 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring", stiffness: 100, damping: 20 }
+    transition: { type: "spring", stiffness: 80, damping: 20 }
   }
 };
 
-const slideVariants = {
-  hidden: { opacity: 0, x: -30 },
+const stagger = {
   visible: {
-    opacity: 1,
-    x: 0,
-    transition: { type: "spring", stiffness: 120, damping: 25 }
+    transition: { staggerChildren: 0.1 }
   }
 };
 
@@ -227,7 +216,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-50 via-white to-teal-50/30">
+    <div className="min-h-[100dvh] bg-slate-50">
       <Header
         bookTitle={bookInfo?.title || null}
         onUploadNew={() => {
@@ -247,100 +236,128 @@ function App() {
               key="upload"
               initial="hidden"
               animate="visible"
-              exit={{ opacity: 0, y: -20 }}
-              variants={containerVariants}
-              className="py-12"
+              exit={{ opacity: 0 }}
+              variants={stagger}
             >
-              {/* Hero Section - Asymmetric Layout */}
-              <motion.div
-                variants={itemVariants}
-                className="grid grid-cols-1 lg:grid-cols-5 gap-12 mb-16"
+              {/* Hero Section - Large background with centered content */}
+              <motion.section
+                variants={fadeUp}
+                className="relative min-h-[70vh] flex flex-col items-center justify-center text-center px-4 -mt-8"
               >
-                {/* Left: Content */}
-                <div className="lg:col-span-3 space-y-6">
-                  <div className="inline-flex items-center px-4 py-2 rounded-full bg-teal-50 border border-teal-100">
-                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse" />
-                    <span className="ml-2 text-sm font-medium text-teal-700">智能分析引擎</span>
-                  </div>
-
-                  <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-none text-slate-900">
-                    探索书中<br />
-                    <span className="text-teal-600">人物世界</span>
-                  </h2>
-
-                  <p className="text-lg text-slate-600 leading-relaxed max-w-lg">
-                    上传 EPUB 或 TXT 格式的电子书，AI 将自动分析人物关系，
-                    生成交互式人物关系图谱，让复杂的人物网络一目了然。
-                  </p>
-
-                  <div className="flex items-center gap-4 pt-4">
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <Upload size={20} weight="duotone" className="text-teal-500" />
-                      <span>支持 EPUB / TXT</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <Brain size={20} weight="duotone" className="text-teal-500" />
-                      <span>AI 智能分析</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <Network size={20} weight="duotone" className="text-teal-500" />
-                      <span>可视化图谱</span>
-                    </div>
-                  </div>
+                {/* Background gradient blobs */}
+                <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                  <motion.div
+                    animate={{
+                      scale: [1, 1.2, 1],
+                      x: [0, 30, 0],
+                      y: [0, -20, 0]
+                    }}
+                    transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute top-1/4 -left-1/4 w-[600px] h-[600px] rounded-full bg-gradient-to-br from-teal-100/40 to-cyan-100/30 blur-3xl"
+                  />
+                  <motion.div
+                    animate={{
+                      scale: [1.1, 1, 1.1],
+                      x: [0, -40, 0],
+                      y: [0, 30, 0]
+                    }}
+                    transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute top-1/3 -right-1/4 w-[500px] h-[500px] rounded-full bg-gradient-to-br from-emerald-100/30 to-teal-100/20 blur-3xl"
+                  />
+                  <motion.div
+                    animate={{
+                      scale: [1, 1.3, 1],
+                    }}
+                    transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute bottom-0 left-1/3 w-[400px] h-[400px] rounded-full bg-gradient-to-br from-cyan-100/20 to-teal-50/10 blur-3xl"
+                  />
                 </div>
 
-                {/* Right: Visual */}
+                {/* Badge */}
                 <motion.div
-                  variants={itemVariants}
-                  className="lg:col-span-2 relative"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.2 }}
+                  className="relative z-10 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 backdrop-blur-sm border border-teal-100 shadow-sm mb-6"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-br from-teal-100/40 to-cyan-100/40 rounded-[2.5rem] blur-3xl" />
-                  <div className="relative glass rounded-[2.5rem] p-8 min-h-[280px] flex items-center justify-center">
+                  <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse" />
+                  <span className="text-sm font-medium text-teal-700">AI 智能分析引擎</span>
+                </motion.div>
+
+                {/* Main heading */}
+                <motion.h1
+                  variants={fadeUp}
+                  className="relative z-10 text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight text-slate-900 mb-4"
+                >
+                  探索书中
+                  <motion.span
+                    animate={{ opacity: [1, 0.8, 1] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                    className="text-teal-600 ml-2"
+                  >
+                    人物世界
+                  </motion.span>
+                </motion.h1>
+
+                {/* Subtitle */}
+                <motion.p
+                  variants={fadeUp}
+                  className="relative z-10 text-lg md:text-xl text-slate-600 max-w-2xl mb-8 leading-relaxed"
+                >
+                  上传电子书，AI 自动分析人物关系，生成可视化图谱。
+                  用时间轴探索人物网络的演进过程。
+                </motion.p>
+
+                {/* Feature tags */}
+                <motion.div
+                  variants={fadeUp}
+                  className="relative z-10 flex flex-wrap items-center justify-center gap-4 mb-12"
+                >
+                  {[
+                    { icon: Upload, text: 'EPUB / TXT' },
+                    { icon: Brain, text: 'AI 分析' },
+                    { icon: Network, text: '关系图谱' },
+                  ].map((item, i) => (
                     <motion.div
-                      animate={{ y: [0, -15, 0] }}
-                      transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                      className="relative"
+                      key={i}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.4 + i * 0.1 }}
+                      className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/60 backdrop-blur-sm border border-slate-200/50"
                     >
-                      <div className="w-24 h-24 rounded-full bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-teal-200/50">
-                        <BookOpen size={48} weight="duotone" className="text-white" />
-                      </div>
-                      <motion.div
-                        animate={{ rotate: 360 }}
-                        transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                        className="absolute -inset-6"
-                      >
-                        <div className="absolute top-0 left-1/2 w-3 h-3 rounded-full bg-teal-300" />
-                        <div className="absolute bottom-0 left-1/2 w-3 h-3 rounded-full bg-cyan-300" />
-                        <div className="absolute left-0 top-1/2 w-3 h-3 rounded-full bg-emerald-300" />
-                        <div className="absolute right-0 top-1/2 w-3 h-3 rounded-full bg-teal-400" />
-                      </motion.div>
+                      <item.icon size={18} weight="duotone" className="text-teal-500" />
+                      <span className="text-sm text-slate-600">{item.text}</span>
                     </motion.div>
-                  </div>
+                  ))}
                 </motion.div>
-              </motion.div>
 
-              <motion.div variants={itemVariants}>
-                <FileUpload onUploadSuccess={handleUploadSuccess} />
-              </motion.div>
-
-              {error && (
+                {/* Upload card - floating */}
                 <motion.div
-                  variants={itemVariants}
-                  className="mt-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 max-w-2xl mx-auto flex items-center gap-3"
+                  variants={fadeUp}
+                  className="relative z-10 w-full max-w-xl"
                 >
-                  <WarningCircle size={24} weight="fill" />
-                  <span>{error}</span>
+                  <FileUpload onUploadSuccess={handleUploadSuccess} />
                 </motion.div>
-              )}
+
+                {error && (
+                  <motion.div
+                    variants={fadeUp}
+                    className="relative z-10 mt-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 max-w-xl flex items-center gap-3"
+                  >
+                    <WarningCircle size={24} weight="fill" />
+                    <span>{error}</span>
+                  </motion.div>
+                )}
+              </motion.section>
 
               {/* Analysis Tasks */}
               <AnimatePresence>
                 {analysisTasks.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
+                  <motion.section
+                    initial={{ opacity: 0, y: 30 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                    className="mt-8 max-w-2xl mx-auto"
+                    exit={{ opacity: 0, y: -30 }}
+                    className="max-w-xl mx-auto mt-12"
                   >
                     <div className="flex items-center gap-2 mb-4">
                       <motion.div
@@ -361,7 +378,7 @@ function App() {
                             initial={{ opacity: 0, x: -20 }}
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: index * 0.1 }}
-                            className="glass rounded-xl p-4"
+                            className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm"
                           >
                             <div className="flex items-center justify-between mb-3">
                               <div className="flex items-center gap-3">
@@ -403,134 +420,64 @@ function App() {
                         );
                       })}
                     </div>
-                  </motion.div>
+                  </motion.section>
                 )}
               </AnimatePresence>
 
               {/* Book History */}
               <AnimatePresence>
                 {bookHistory.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
+                  <motion.section
+                    initial={{ opacity: 0, y: 30 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                    className="mt-8 max-w-2xl mx-auto"
+                    exit={{ opacity: 0, y: -30 }}
+                    className="max-w-xl mx-auto mt-12"
                   >
                     <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
                       <BookOpen size={20} weight="duotone" className="text-teal-500" />
                       已分析的书籍
                     </h3>
 
-                    <div className="space-y-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {bookHistory.map((book, index) => (
                         <motion.div
                           key={book.id}
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
+                          initial={{ opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
                           transition={{ delay: index * 0.08 }}
-                          whileHover={{ scale: 1.02, x: 4 }}
+                          whileHover={{ scale: 1.02, y: -2 }}
                           onClick={() => handleSelectHistoryBook(book.id)}
-                          className="glass rounded-xl p-4 cursor-pointer group"
+                          className="bg-white rounded-xl p-4 cursor-pointer group border border-slate-200 shadow-sm hover:shadow-md hover:border-teal-200 transition-all"
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center">
+                              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center">
                                 <BookOpen size={20} weight="duotone" className="text-white" />
                               </div>
                               <div>
-                                <h4 className="font-medium text-slate-900">{book.title}</h4>
-                                <p className="text-sm text-slate-500">
-                                  {book.totalChapters} 章 · {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
+                                <h4 className="font-medium text-slate-900 text-sm">{book.title}</h4>
+                                <p className="text-xs text-slate-500">
+                                  {book.totalChapters} 章
                                 </p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1">
                               <button
                                 onClick={(e) => handleDeleteBook(book.id, e)}
-                                className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
                                 title="删除"
                               >
-                                <Trash size={18} />
+                                <Trash size={16} />
                               </button>
-                              <ArrowRight size={18} weight="duotone" className="text-slate-400 group-hover:text-teal-500 transition-colors" />
+                              <ArrowRight size={16} weight="duotone" className="text-slate-400 group-hover:text-teal-500 transition-colors" />
                             </div>
                           </div>
                         </motion.div>
                       ))}
                     </div>
-                  </motion.div>
+                  </motion.section>
                 )}
               </AnimatePresence>
-
-              {/* Features - Bento Grid (Asymmetric) */}
-              <motion.div
-                variants={containerVariants}
-                className="mt-16 grid grid-cols-1 md:grid-cols-6 gap-4 max-w-4xl mx-auto"
-              >
-                {/* Main feature - wider */}
-                <motion.div
-                  variants={itemVariants}
-                  whileHover={{ y: -4 }}
-                  className="md:col-span-4 glass rounded-[2rem] p-8 group"
-                >
-                  <div className="flex items-start gap-6">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-teal-200/40">
-                      <Upload size={28} weight="duotone" className="text-white" />
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-semibold text-slate-900 mb-2">1. 上传书籍</h3>
-                      <p className="text-slate-600">拖放或点击上传，支持 EPUB 和 TXT 格式电子书</p>
-                    </div>
-                  </div>
-                </motion.div>
-
-                {/* Secondary - narrower */}
-                <motion.div
-                  variants={itemVariants}
-                  whileHover={{ y: -4 }}
-                  className="md:col-span-2 glass rounded-[2rem] p-6"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mb-4 shadow-lg shadow-amber-200/40">
-                    <Brain size={24} weight="duotone" className="text-white" />
-                  </div>
-                  <h3 className="font-semibold text-slate-900 mb-1">2. AI 分析</h3>
-                  <p className="text-sm text-slate-600">后台逐章提取人物关系</p>
-                </motion.div>
-
-                {/* Third row */}
-                <motion.div
-                  variants={itemVariants}
-                  whileHover={{ y: -4 }}
-                  className="md:col-span-2 glass rounded-[2rem] p-6"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center mb-4 shadow-lg shadow-emerald-200/40">
-                    <Network size={24} weight="duotone" className="text-white" />
-                  </div>
-                  <h3 className="font-semibold text-slate-900 mb-1">3. 可视化</h3>
-                  <p className="text-sm text-slate-600">交互式关系图谱</p>
-                </motion.div>
-
-                {/* Wide stat card */}
-                <motion.div
-                  variants={itemVariants}
-                  whileHover={{ y: -4 }}
-                  className="md:col-span-4 glass rounded-[2rem] p-6 flex items-center justify-between"
-                >
-                  <div>
-                    <p className="text-sm text-slate-500 mb-1">已分析书籍</p>
-                    <p className="text-4xl font-bold text-slate-900">{bookHistory.length}</p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <p className="text-sm text-slate-500">人物总数</p>
-                      <p className="text-2xl font-bold text-teal-600">--</p>
-                    </div>
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-br from-teal-400 to-cyan-500 flex items-center justify-center">
-                      <CheckCircle size={24} weight="duotone" className="text-white" />
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
             </motion.div>
           ) : (
             <motion.div
@@ -540,7 +487,10 @@ function App() {
               exit={{ opacity: 0 }}
               className="space-y-4"
             >
-              <motion.div variants={slideVariants} initial="hidden" animate="visible">
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
                 <TimelineSlider
                   currentChapter={currentChapter}
                   totalChapters={bookInfo?.totalChapters || 1}
@@ -548,7 +498,11 @@ function App() {
                 />
               </motion.div>
 
-              <motion.div variants={slideVariants} initial="hidden" animate="visible" transition={{ delay: 0.1 }}>
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+              >
                 <CharacterList
                   characters={characters}
                   selectedCharacter={selectedCharacter}
@@ -558,11 +512,10 @@ function App() {
               </motion.div>
 
               <motion.div
-                variants={slideVariants}
-                initial="hidden"
-                animate="visible"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="glass rounded-[2rem] shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-6"
+                className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6"
               >
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="font-semibold text-slate-900 flex items-center gap-2">
@@ -589,7 +542,7 @@ function App() {
                   </div>
                 </div>
 
-                <div className="rounded-xl overflow-hidden bg-slate-50/50 border border-slate-100" style={{ height: '600px' }}>
+                <div className="rounded-xl overflow-hidden bg-slate-50 border border-slate-100" style={{ height: '600px' }}>
                   {characters.length > 0 ? (
                     <GraphVisualization
                       characters={characters}
