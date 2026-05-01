@@ -152,9 +152,10 @@ export async function importBookData(bookData: BookData): Promise<void> {
         },
       });
 
-      // 章节人物关联
-      for (const char of chapter.characters) {
-        const charId = characterIdMap.get(char.name);
+      // 章节人物关联（去重）
+      const uniqueCharacters = [...new Set(chapter.characters.map(c => c.name))];
+      for (const charName of uniqueCharacters) {
+        const charId = characterIdMap.get(charName);
         if (charId) {
           await tx.chapterCharacter.create({
             data: {
@@ -165,8 +166,17 @@ export async function importBookData(bookData: BookData): Promise<void> {
         }
       }
 
-      // 章节关系
+      // 章节关系（去重：同一对人物只保留最强的关系）
+      const uniqueRelations = new Map<string, typeof chapter.relations[0]>();
       for (const rel of chapter.relations) {
+        const key = `${rel.from}-${rel.to}`;
+        const existing = uniqueRelations.get(key);
+        if (!existing || rel.strength > existing.strength) {
+          uniqueRelations.set(key, rel);
+        }
+      }
+
+      for (const rel of uniqueRelations.values()) {
         const fromId = characterIdMap.get(rel.from);
         const toId = characterIdMap.get(rel.to);
         if (fromId && toId) {
