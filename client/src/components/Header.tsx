@@ -1,14 +1,36 @@
 import { motion } from 'framer-motion';
 import { BookOpen, Upload, House } from '@phosphor-icons/react';
+import { useRef } from 'react';
 
 interface HeaderProps {
   bookTitle: string | null;
-  onUploadNew: () => void;
   currentView?: 'upload' | 'graph';
+  onUploadNew: () => void;
+  onUploadFile?: (file: File) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ bookTitle, onUploadNew, currentView = 'upload' }) => {
+export const Header: React.FC<HeaderProps> = ({ bookTitle, currentView = 'upload', onUploadNew, onUploadFile }) => {
   const isInUploadView = currentView === 'upload';
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0 && onUploadFile) {
+      onUploadFile(files[0]);
+    }
+    // 清空 input 以便再次选择同一文件
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleUploadClick = () => {
+    if (isInUploadView) {
+      onUploadNew();
+    } else {
+      fileInputRef.current?.click();
+    }
+  };
 
   return (
     <motion.header
@@ -45,10 +67,19 @@ export const Header: React.FC<HeaderProps> = ({ bookTitle, onUploadNew, currentV
               </motion.div>
             )}
 
+            {/* 隐藏的文件输入 */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".epub,.txt"
+              onChange={handleFileSelect}
+              className="hidden"
+            />
+
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              onClick={onUploadNew}
+              onClick={handleUploadClick}
               className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg shadow-sm hover:shadow-md transition-all ${
                 isInUploadView
                   ? 'bg-slate-100 text-slate-700'

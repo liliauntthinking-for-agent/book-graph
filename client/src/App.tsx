@@ -165,6 +165,52 @@ function App() {
     setAnalysisTasks(tasks);
   }, [getTasks]);
 
+  // 处理从 Header 直接上传文件
+  const handleUploadFile = useCallback(async (file: File) => {
+    const allowedTypes = ['.epub', '.txt'];
+    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+
+    if (!allowedTypes.includes(fileExt)) {
+      alert('只支持 EPUB 和 TXT 格式');
+      return;
+    }
+
+    if (file.size > 50 * 1024 * 1024) {
+      alert('文件大小不能超过 50MB');
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || '上传失败');
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        // 切换到首页查看分析进度
+        setView('upload');
+        setBookInfo(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // 刷新任务列表
+        const tasks = await getTasks();
+        setAnalysisTasks(tasks);
+      }
+    } catch (err) {
+      console.error('上传失败:', err);
+      alert(err instanceof Error ? err.message : '上传失败');
+    }
+  }, [getTasks]);
+
   const handleChapterChange = useCallback(async (chapter: number) => {
     if (!bookInfo) return;
 
@@ -219,6 +265,7 @@ function App() {
       <Header
         bookTitle={bookInfo?.title || null}
         currentView={view}
+        onUploadFile={handleUploadFile}
         onUploadNew={() => {
           setView('upload');
           setBookInfo(null);
