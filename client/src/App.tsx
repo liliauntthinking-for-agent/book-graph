@@ -15,7 +15,8 @@ import {
   Hammer,
   CheckCircle,
   WarningCircle,
-  Heart
+  Heart,
+  ArrowClockwise
 } from '@phosphor-icons/react';
 import { Header } from './components/Header';
 import FileUpload from './components/FileUpload';
@@ -47,23 +48,23 @@ const DEMO_CHARACTERS: Character[] = [
 ];
 
 const DEMO_RELATIONS: Relation[] = [
-  { from: '贾宝玉', to: '林黛玉', type: '知己/恋人', strength: 5, chapter: 1 },
-  { from: '贾宝玉', to: '薛宝钗', type: '夫妻', strength: 4, chapter: 1 },
-  { from: '林黛玉', to: '薛宝钗', type: '姐妹/情敌', strength: 3, chapter: 1 },
-  { from: '贾宝玉', to: '王熙凤', type: '堂嫂', strength: 3, chapter: 1 },
-  { from: '贾宝玉', to: '贾母', type: '祖孙', strength: 5, chapter: 1 },
-  { from: '贾宝玉', to: '贾政', type: '父子', strength: 4, chapter: 1 },
-  { from: '贾宝玉', to: '王夫人', type: '母子', strength: 4, chapter: 1 },
-  { from: '贾宝玉', to: '袭人', type: '主仆', strength: 4, chapter: 1 },
-  { from: '贾宝玉', to: '晴雯', type: '主仆', strength: 3, chapter: 1 },
-  { from: '林黛玉', to: '贾母', type: '祖孙', strength: 4, chapter: 1 },
-  { from: '林黛玉', to: '紫鹃', type: '主仆', strength: 4, chapter: 1 },
-  { from: '王熙凤', to: '贾母', type: '祖孙', strength: 3, chapter: 1 },
-  { from: '贾母', to: '史湘云', type: '祖孙', strength: 3, chapter: 1 },
-  { from: '贾宝玉', to: '史湘云', type: '兄妹', strength: 3, chapter: 1 },
-  { from: '贾宝玉', to: '探春', type: '兄妹', strength: 3, chapter: 1 },
-  { from: '探春', to: '王夫人', type: '母女', strength: 3, chapter: 1 },
-  { from: '妙玉', to: '贾宝玉', type: '知己', strength: 2, chapter: 1 },
+  { from: '贾宝玉', to: '林黛玉', type: '知己/恋人', strength: 5, chapter: 1, summary: '知己恋人' },
+  { from: '贾宝玉', to: '薛宝钗', type: '夫妻', strength: 4, chapter: 1, summary: '夫妻' },
+  { from: '林黛玉', to: '薛宝钗', type: '姐妹/情敌', strength: 3, chapter: 1, summary: '姐妹情敌' },
+  { from: '贾宝玉', to: '王熙凤', type: '堂嫂', strength: 3, chapter: 1, summary: '堂嫂' },
+  { from: '贾宝玉', to: '贾母', type: '祖孙', strength: 5, chapter: 1, summary: '祖孙' },
+  { from: '贾宝玉', to: '贾政', type: '父子', strength: 4, chapter: 1, summary: '父子' },
+  { from: '贾宝玉', to: '王夫人', type: '母子', strength: 4, chapter: 1, summary: '母子' },
+  { from: '贾宝玉', to: '袭人', type: '主仆', strength: 4, chapter: 1, summary: '主仆' },
+  { from: '贾宝玉', to: '晴雯', type: '主仆', strength: 3, chapter: 1, summary: '主仆' },
+  { from: '林黛玉', to: '贾母', type: '祖孙', strength: 4, chapter: 1, summary: '祖孙' },
+  { from: '林黛玉', to: '紫鹃', type: '主仆', strength: 4, chapter: 1, summary: '主仆' },
+  { from: '王熙凤', to: '贾母', type: '祖孙', strength: 3, chapter: 1, summary: '祖孙' },
+  { from: '贾母', to: '史湘云', type: '祖孙', strength: 3, chapter: 1, summary: '祖孙' },
+  { from: '贾宝玉', to: '史湘云', type: '兄妹', strength: 3, chapter: 1, summary: '兄妹' },
+  { from: '贾宝玉', to: '探春', type: '兄妹', strength: 3, chapter: 1, summary: '兄妹' },
+  { from: '探春', to: '王夫人', type: '母女', strength: 3, chapter: 1, summary: '母女' },
+  { from: '妙玉', to: '贾宝玉', type: '知己', strength: 2, chapter: 1, summary: '知己' },
 ];
 
 const fadeUp = {
@@ -71,7 +72,7 @@ const fadeUp = {
   visible: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring", stiffness: 80, damping: 20 }
+    transition: { type: "spring" as const, stiffness: 80, damping: 20 }
   }
 };
 
@@ -118,7 +119,6 @@ function App() {
     const pollTasks = async () => {
       try {
         const tasks = await getTasks();
-        const prevTaskIds = new Set(analysisTasks.map(t => t.bookId));
         setAnalysisTasks(tasks);
 
         // 检查哪些任务消失了（完成或失败）
@@ -250,6 +250,50 @@ function App() {
     } catch (err) {
       console.error('上传失败:', err);
       alert(err instanceof Error ? err.message : '上传失败');
+    }
+  }, [getTasks]);
+
+  // 处理重试上传（带文件）
+  const handleRetryUpload = useCallback(async (bookId: string, file: File) => {
+    const allowedTypes = ['.epub', '.txt'];
+    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+
+    if (!allowedTypes.includes(fileExt)) {
+      alert('只支持 EPUB 和 TXT 格式');
+      return;
+    }
+
+    if (file.size > 50 * 1024 * 1024) {
+      alert('文件大小不能超过 50MB');
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`/api/retry/${bookId}/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || '重试失败');
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        // 刷新任务列表
+        const tasks = await getTasks();
+        setAnalysisTasks(tasks);
+        // 清除失败提示
+        setFailedTaskInfo(null);
+      }
+    } catch (err) {
+      console.error('重试上传失败:', err);
+      alert(err instanceof Error ? err.message : '重试上传失败');
     }
   }, [getTasks]);
 
@@ -529,14 +573,34 @@ function App() {
                                 </span>
                                 <h3 className="font-medium text-slate-900">{task.title}</h3>
                               </div>
-                              {task.status === 'failed' && (
-                                <button
-                                  onClick={() => setAnalysisTasks(analysisTasks.filter(t => t.bookId !== task.bookId))}
-                                  className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg"
-                                >
-                                  <X size={16} />
-                                </button>
-                              )}
+                              <div className="flex items-center gap-2">
+                                {task.status === 'failed' && (
+                                  <>
+                                    <label className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-teal-600 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer">
+                                      <ArrowClockwise size={16} weight="duotone" />
+                                      重试
+                                      <input
+                                        type="file"
+                                        accept=".epub,.txt"
+                                        onChange={(e) => {
+                                          const file = e.target.files?.[0];
+                                          if (file) {
+                                            handleRetryUpload(task.bookId, file);
+                                          }
+                                          e.target.value = ''; // Reset input
+                                        }}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                    <button
+                                      onClick={() => setAnalysisTasks(analysisTasks.filter(t => t.bookId !== task.bookId))}
+                                      className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg"
+                                    >
+                                      <X size={16} />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
 
                             {task.status !== 'pending' && task.status !== 'failed' && (
@@ -552,6 +616,12 @@ function App() {
                             <p className="text-sm text-slate-500">
                               {task.status === 'analyzing' ? `已分析 ${task.analyzedChapters}/${task.totalChapters} 章` : task.message}
                             </p>
+
+                            {task.status === 'failed' && task.failedAtChapter && (
+                              <p className="text-xs text-rose-500 mt-1">
+                                已分析 {task.failedAtChapter} 章，重新上传文件可继续分析
+                              </p>
+                            )}
                           </motion.div>
                         );
                       })}

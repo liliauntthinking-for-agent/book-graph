@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { UploadSimple, CloudArrowUp, CheckCircle, Info } from '@phosphor-icons/react';
+import { UploadSimple, CloudArrowUp, Info } from '@phosphor-icons/react';
 
 interface FileUploadProps {
   onUploadSuccess: (bookId: string) => void;

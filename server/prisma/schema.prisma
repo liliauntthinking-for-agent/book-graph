@@ -35,6 +35,7 @@ model AnalysisTask {
   message          String
   totalChapters    Int      @default(0)
   analyzedChapters Int      @default(0)
+  failedAtChapter  Int?     // 失败时的章节索引，用于重试
   error            String?
   createdAt        DateTime @default(now())
 

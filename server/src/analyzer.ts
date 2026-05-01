@@ -560,21 +560,52 @@ function mergeRelation(existing: Relation, newRel: Relation): Relation {
 // 批量分析章节（动态批次 + 增量上下文）
 export async function analyzeChapters(
   chapters: { title: string; content: string; index: number }[],
-  onProgress?: (current: number, total: number, batchNum: number, totalBatches: number) => void
+  onProgress?: (current: number, total: number, batchNum: number, totalBatches: number) => void,
+  options?: {
+    startChapter?: number; // 从哪一章开始（用于断点续传）
+    existingCharacters?: Map<string, Character>; // 已有人物上下文
+    existingRelations?: Relation[]; // 已有关系上下文
+    onSaveBatch?: (batchResults: ChapterAnalysis[]) => Promise<void>; // 每批保存回调
+  }
 ): Promise<ChapterAnalysis[]> {
   const results: ChapterAnalysis[] = [];
-  const allCharacters = new Map<string, Character>();
-  const allRelations = new Map<string, Relation>();
+  const allCharacters = options?.existingCharacters || new Map<string, Character>();
+  const allRelations = options?.existingRelations || [];
+  const relationMap = new Map<string, Relation>();
+
+  // 将 relations 数组转为 Map
+  for (const rel of allRelations) {
+    const key = getRelationKey(rel.from, rel.to);
+    if (!relationMap.has(key)) {
+      relationMap.set(key, rel);
+    } else {
+      const existing = relationMap.get(key)!;
+      relationMap.set(key, mergeRelation(existing, rel));
+    }
+  }
+
   const errors: string[] = [];
+  const startChapter = options?.startChapter || 0;
+
+  // 过滤要分析的章节（从 startChapter 开始）
+  const chaptersToAnalyze = startChapter > 0
+    ? chapters.filter(c => c.index >= startChapter)
+    : chapters;
+
+  if (chaptersToAnalyze.length === 0) {
+    console.log(`所有章节已分析完成，无需继续`);
+    return results;
+  }
 
   // 动态划分批次
-  const batches = divideIntoBatches(chapters);
+  const batches = divideIntoBatches(chaptersToAnalyze);
   const totalBatches = batches.length;
 
-  console.log(`共 ${chapters.length} 章，划分为 ${totalBatches} 个批次`);
+  console.log(`共 ${chapters.length} 章，从第 ${startChapter} 章开始，需分析 ${chaptersToAnalyze.length} 章，划分为 ${totalBatches} 个批次`);
 
   const MAX_FAILURES = 3;
   let consecutiveFailures = 0;
+  let lastFailedChapter = startChapter;
 
   for (let batch = 0; batch < totalBatches; batch++) {
     const batchChapters = batches[batch];
@@ -585,7 +616,7 @@ export async function analyzeChapters(
 
     // 将已累积的人物和关系作为上下文传入
     const existingChars = Array.from(allCharacters.values());
-    const existingRels = Array.from(allRelations.values());
+    const existingRels = Array.from(relationMap.values());
 
     try {
       const batchResults = await analyzeBatch(batchChapters, existingChars, existingRels);
@@ -629,30 +660,38 @@ export async function analyzeChapters(
         // 更新关系（合并同一对人物的所有关系）
         for (const rel of normalizedRels) {
           const key = getRelationKey(rel.from, rel.to);
-          if (!allRelations.has(key)) {
-            allRelations.set(key, rel);
+          if (!relationMap.has(key)) {
+            relationMap.set(key, rel);
           } else {
-            const existing = allRelations.get(key)!;
-            allRelations.set(key, mergeRelation(existing, rel));
+            const existing = relationMap.get(key)!;
+            relationMap.set(key, mergeRelation(existing, rel));
           }
         }
       }
 
+      // 调用保存回调（增量保存）
+      if (options?.onSaveBatch) {
+        await options.onSaveBatch(results.slice(-batchResults.length));
+      }
+
       consecutiveFailures = 0;
-      console.log(`  ✓ 本批提取 ${batchResults.length} 章数据，累计 ${allCharacters.size} 个人物，${allRelations.size} 个关系`);
+      lastFailedChapter = lastIndex + 1;
+      console.log(`  ✓ 本批提取 ${batchResults.length} 章数据，累计 ${allCharacters.size} 个人物，${relationMap.size} 个关系`);
     } catch (error) {
       consecutiveFailures++;
+      lastFailedChapter = firstIndex;
       const errorMsg = error instanceof Error ? error.message : String(error);
       errors.push(`批次 ${batch + 1} 失败: ${errorMsg}`);
       console.error(`批次 ${batch + 1} 分析失败 (${consecutiveFailures}/${MAX_FAILURES}):`, error);
 
       if (consecutiveFailures >= MAX_FAILURES) {
-        throw new Error(`分析连续失败 ${MAX_FAILURES} 次，已停止。最后错误: ${errorMsg}`);
+        // 返回失败信息，包含已分析的章数
+        throw new Error(`分析在第 ${lastFailedChapter} 章失败。已成功分析 ${results.length + startChapter} 章。原因: ${errorMsg}`);
       }
     }
 
     // 更新进度
-    const processedCount = results.length;
+    const processedCount = startChapter + results.length;
     if (onProgress) {
       onProgress(processedCount, chapters.length, batch + 1, totalBatches);
     }

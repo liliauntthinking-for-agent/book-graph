@@ -124,12 +124,12 @@ export const DemoGraphVisualization: React.FC<DemoGraphProps> = ({
     // Update positions
     simulation.on('tick', () => {
       svg.selectAll('line')
-        .attr('x1', d => (d.source as NodeDatum).x || 0)
-        .attr('y1', d => (d.source as NodeDatum).y || 0)
-        .attr('x2', d => (d.target as NodeDatum).x || 0)
-        .attr('y2', d => (d.target as NodeDatum).y || 0);
+        .attr('x1', d => ((d as any).source as NodeDatum).x || 0)
+        .attr('y1', d => ((d as any).source as NodeDatum).y || 0)
+        .attr('x2', d => ((d as any).target as NodeDatum).x || 0)
+        .attr('y2', d => ((d as any).target as NodeDatum).y || 0);
 
-      node.attr('transform', d => `translate(${d.x || 0},${d.y || 0})`);
+      node.attr('transform', (d: any) => `translate(${d.x || 0},${d.y || 0})`);
     });
 
     return () => {

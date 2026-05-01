@@ -500,6 +500,281 @@ export async function deleteAnalysisTask(bookId: string): Promise<void> {
   await prisma.analysisTask.deleteMany({ where: { bookId } });
 }
 
+// ==================== 增量保存（用于断点续传）====================
+
+// 保存单个章节分析结果
+export async function saveChapterAnalysis(
+  bookId: string,
+  chapter: ChapterAnalysis,
+  characterIdMap: Map<string, string>
+): Promise<void> {
+  // 检查章节是否已存在
+  const existingChapter = await prisma.chapter.findUnique({
+    where: { bookId_chapterIndex: { bookId, chapterIndex: chapter.chapterIndex } },
+  });
+
+  if (existingChapter) {
+    // 章节已存在，跳过
+    return;
+  }
+
+  // 创建章节
+  const chapterRecord = await prisma.chapter.create({
+    data: {
+      bookId,
+      chapterIndex: chapter.chapterIndex,
+      chapterTitle: chapter.chapterTitle,
+      chapterSummary: chapter.chapter_summary,
+    },
+  });
+
+  // 章节人物关联
+  const uniqueCharacters = [...new Set(chapter.characters.map(c => c.name))];
+  for (const charName of uniqueCharacters) {
+    const charId = characterIdMap.get(charName);
+    if (charId) {
+      await prisma.chapterCharacter.create({
+        data: {
+          chapterId: chapterRecord.id,
+          characterId: charId,
+        },
+      });
+    }
+  }
+
+  // 章节关系
+  const uniqueRelations = new Map<string, typeof chapter.relations[0]>();
+  for (const rel of chapter.relations) {
+    const key = `${rel.from}-${rel.to}`;
+    const existing = uniqueRelations.get(key);
+    if (!existing || rel.strength > existing.strength) {
+      uniqueRelations.set(key, rel);
+    }
+  }
+
+  for (const rel of uniqueRelations.values()) {
+    const fromId = characterIdMap.get(rel.from);
+    const toId = characterIdMap.get(rel.to);
+    if (fromId && toId) {
+      await prisma.chapterRelation.create({
+        data: {
+          chapterId: chapterRecord.id,
+          fromId,
+          toId,
+          type: rel.type,
+          strength: rel.strength || 1,
+          summary: rel.summary || '',
+          chapterNum: chapter.chapterIndex,
+        },
+      });
+    }
+  }
+}
+
+// 创建或更新人物（增量）
+export async function upsertCharacter(
+  bookId: string,
+  name: string,
+  role: string,
+  aliases: string[],
+  description: string,
+  chapterIndex: number
+): Promise<string> {
+  const existing = await prisma.character.findUnique({
+    where: { bookId_name: { bookId, name } },
+    include: { aliases: true, descriptions: true },
+  });
+
+  if (existing) {
+    // 更新现有人物
+    // 添加新别名
+    for (const alias of aliases) {
+      if (!existing.aliases.some(a => a.name === alias)) {
+        await prisma.characterAlias.create({
+          data: {
+            characterId: existing.id,
+            name: alias,
+            chapter: chapterIndex,
+          },
+        });
+      }
+    }
+
+    // 添加新简介
+    if (description && description.trim()) {
+      const truncatedDesc = description.length > 500 ? description.slice(0, 500) + '...' : description;
+      await prisma.characterDescription.create({
+        data: {
+          characterId: existing.id,
+          description: truncatedDesc,
+          chapter: chapterIndex,
+        },
+      });
+    }
+
+    // 更新角色（取更重要的）
+    const rolePriority: Record<string, number> = {
+      '主角': 5, '配角': 4, '反派': 3, '龙套': 2, '其他': 1
+    };
+    const existingPriority = rolePriority[existing.role] || 1;
+    const newPriority = rolePriority[role] || 1;
+    if (newPriority > existingPriority) {
+      await prisma.character.update({
+        where: { id: existing.id },
+        data: { role },
+      });
+    }
+
+    return existing.id;
+  } else {
+    // 创建新人物
+    const character = await prisma.character.create({
+      data: {
+        bookId,
+        name,
+        role,
+      },
+    });
+
+    // 添加别名
+    for (const alias of aliases) {
+      await prisma.characterAlias.create({
+        data: {
+          characterId: character.id,
+          name: alias,
+          chapter: chapterIndex,
+        },
+      });
+    }
+
+    // 添加简介
+    if (description && description.trim()) {
+      const truncatedDesc = description.length > 500 ? description.slice(0, 500) + '...' : description;
+      await prisma.characterDescription.create({
+        data: {
+          characterId: character.id,
+          description: truncatedDesc,
+          chapter: chapterIndex,
+        },
+      });
+    }
+
+    return character.id;
+  }
+}
+
+// 获取已分析的章节数
+export async function getAnalyzedChaptersCount(bookId: string): Promise<number> {
+  return prisma.chapter.count({ where: { bookId } });
+}
+
+// 获取部分分析的上下文（人物和关系）
+export async function getPartialAnalysisContext(bookId: string): Promise<{
+  characters: Map<string, Character>;
+  relations: Relation[];
+  characterIdMap: Map<string, string>;
+}> {
+  const book = await prisma.book.findUnique({
+    where: { id: bookId },
+    include: {
+      characters: {
+        include: {
+          aliases: { orderBy: { chapter: 'asc' } },
+          descriptions: { orderBy: { chapter: 'asc' } },
+        },
+      },
+      chapters: {
+        orderBy: { chapterIndex: 'asc' },
+        include: {
+          relations: { include: { fromChar: true, toChar: true } },
+        },
+      },
+    },
+  });
+
+  if (!book) {
+    return { characters: new Map(), relations: [], characterIdMap: new Map() };
+  }
+
+  const characters = new Map<string, Character>();
+  const characterIdMap = new Map<string, string>();
+  const relations: Relation[] = [];
+
+  // 构建人物 Map
+  for (const char of book.characters) {
+    characterIdMap.set(char.name, char.id);
+    characters.set(char.name, {
+      name: char.name,
+      role: char.role,
+      aliases: char.aliases.map(a => a.name),
+      description: char.descriptions.length > 0
+        ? char.descriptions[char.descriptions.length - 1].description
+        : undefined,
+      aliasesHistory: char.aliases.map(a => ({ name: a.name, chapter: a.chapter })),
+      descriptionHistory: char.descriptions.map(d => ({ chapter: d.chapter, description: d.description })),
+    });
+  }
+
+  // 构建关系列表
+  type RelationWithChars = {
+    id: string;
+    fromId: string;
+    toId: string;
+    type: string;
+    strength: number;
+    summary: string;
+    chapterNum: number;
+    fromChar: { id: string; name: string };
+    toChar: { id: string; name: string };
+  };
+
+  for (const chapter of book.chapters) {
+    for (const rel of chapter.relations as RelationWithChars[]) {
+      relations.push({
+        from: rel.fromChar.name,
+        to: rel.toChar.name,
+        type: rel.type,
+        strength: rel.strength,
+        summary: rel.summary,
+        chapter: rel.chapterNum,
+      });
+    }
+  }
+
+  return { characters, relations, characterIdMap };
+}
+
+// 更新全局关系（增量）
+export async function updateBookRelations(
+  bookId: string,
+  from: string,
+  to: string,
+  type: string,
+  strength: number,
+  summary: string
+): Promise<void> {
+  await prisma.bookRelation.upsert({
+    where: {
+      bookId_from_to: { bookId, from, to },
+    },
+    create: {
+      bookId,
+      from,
+      to,
+      type,
+      strength,
+      summary,
+    },
+    update: {
+      type,
+      strength: Math.max(strength, (await prisma.bookRelation.findUnique({
+        where: { bookId_from_to: { bookId, from, to } }
+      }))?.strength || 0),
+      summary,
+    },
+  });
+}
+
 // ==================== 辅助函数 ====================
 
 function toBookData(book: any): BookData {

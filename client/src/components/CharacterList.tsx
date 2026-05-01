@@ -31,7 +31,7 @@ function CharacterList({ characters, onCharacterClick, selectedCharacter, horizo
     visible: {
       opacity: 1,
       scale: 1,
-      transition: { type: "spring", stiffness: 100, damping: 20 }
+      transition: { type: "spring" as const, stiffness: 100, damping: 20 }
     }
   };
 

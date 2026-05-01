@@ -12,6 +12,7 @@ export interface AnalysisTask {
   analyzedChapters: number;
   createdAt: string;
   error?: string;
+  failedAtChapter?: number; // 失败时的章节索引
 }
 
 export function useApi() {
