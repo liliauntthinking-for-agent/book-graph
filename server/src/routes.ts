@@ -104,13 +104,8 @@ async function runAnalysisTask(bookId: string, filePath: string) {
     // 删除上传文件
     fs.unlinkSync(filePath);
 
-    // 完成
-    await db.updateAnalysisTask(bookId, {
-      status: 'completed',
-      message: '分析完成',
-      progress: 100,
-      analyzedChapters: chaptersToAnalyze.length,
-    });
+    // 完成 - 删除任务记录
+    await db.deleteAnalysisTask(bookId);
     console.log(`[${bookId}] 分析完成，共 ${bookData.allCharacters.size} 个人物`);
 
   } catch (error) {

@@ -103,17 +103,41 @@ function App() {
     loadData();
   }, [getBooks, getTasks]);
 
+  // 轮询分析任务进度
   useEffect(() => {
+    // 只有在有任务时才启动轮询
+    if (analysisTasks.length === 0) {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+      return;
+    }
+
     const pollTasks = async () => {
       try {
         const tasks = await getTasks();
+        const prevCount = analysisTasks.length;
         setAnalysisTasks(tasks);
 
-        for (const task of tasks) {
-          if (task.status === 'completed') {
-            const books = await getBooks();
-            setBookHistory(books);
+        // 任务列表变空了，说明所有任务都完成了
+        if (tasks.length === 0 && prevCount > 0) {
+          // 停止轮询
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
           }
+          // 刷新书籍列表
+          const books = await getBooks();
+          setBookHistory(books);
+          return;
+        }
+
+        // 检查是否有刚完成的任务（后端可能短暂返回 completed 状态）
+        const completedTask = tasks.find(t => t.status === 'completed');
+        if (completedTask) {
+          const books = await getBooks();
+          setBookHistory(books);
         }
       } catch (err) {
         console.error('轮询任务失败:', err);
@@ -125,9 +149,10 @@ function App() {
     return () => {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
       }
     };
-  }, [getTasks, getBooks]);
+  }, [analysisTasks.length, analysisTasks, getTasks, getBooks]);
 
   const handleDeleteBook = useCallback(async (bookId: string, event: React.MouseEvent) => {
     event.stopPropagation();
