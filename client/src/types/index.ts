@@ -28,6 +28,8 @@ export interface BookInfo {
   chapters: ChapterInfo[];
   allCharacters: Character[];
   createdAt?: string;
+  characterCount?: number;
+  relationCount?: number;
 }
 
 export interface GraphData {

@@ -225,6 +225,8 @@ router.get('/books', async (req, res) => {
     id: b.id,
     title: b.title,
     totalChapters: b.totalChapters,
+    characterCount: b.characterCount,
+    relationCount: b.relationCount,
     createdAt: b.createdAt.toISOString()
   })));
 });

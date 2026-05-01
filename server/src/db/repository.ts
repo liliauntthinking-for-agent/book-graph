@@ -56,12 +56,23 @@ export async function getBook(bookId: string): Promise<BookData | null> {
 }
 
 export async function getAllBooks(): Promise<
-  { id: string; title: string; totalChapters: number; createdAt: Date }[]
+  { id: string; title: string; totalChapters: number; createdAt: Date; characterCount: number; relationCount: number }[]
 > {
-  return prisma.book.findMany({
+  const books = await prisma.book.findMany({
     select: { id: true, title: true, totalChapters: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
   });
+
+  // 获取每本书的人物和关系数量
+  const booksWithStats = await Promise.all(
+    books.map(async (book) => {
+      const characterCount = await prisma.character.count({ where: { bookId: book.id } });
+      const relationCount = await prisma.bookRelation.count({ where: { bookId: book.id } });
+      return { ...book, characterCount, relationCount };
+    })
+  );
+
+  return booksWithStats;
 }
 
 export async function deleteBook(bookId: string): Promise<void> {
