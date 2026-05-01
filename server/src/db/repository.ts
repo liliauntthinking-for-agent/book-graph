@@ -486,7 +486,8 @@ export async function updateAnalysisTask(
 }
 
 export async function deleteAnalysisTask(bookId: string): Promise<void> {
-  await prisma.analysisTask.delete({ where: { bookId } });
+  // 使用 deleteMany 避免任务不存在时报错
+  await prisma.analysisTask.deleteMany({ where: { bookId } });
 }
 
 // ==================== 辅助函数 ====================
