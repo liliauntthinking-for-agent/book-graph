@@ -1,4 +1,4 @@
-# 📚 人物图谱 - 电子书人物关系分析工具
+# 人物图谱 - 电子书人物关系分析工具
 
 上传一本电子书（EPUB/TXT），AI 自动逐章分析人物和关系，生成交互式人物关系图谱。
 
@@ -6,15 +6,19 @@
 
 - **上传解析**：支持 EPUB 和 TXT 格式，自动识别章节结构
 - **AI 分析**：调用 AI 模型逐章提取人物、关系、章节摘要
-- **力导向图**：D3.js 可视化人物关系网络，节点大小反映角色重要性
+- **力导向图**：D3.js 可视化人物关系网络，节点大小反映角色重要性，支持全屏查看
 - **时间轴控制**：拖动滑块查看不同章节范围的人物关系，不会剧透
 - **人物详情**：点击人物查看出场章节、关联人物、关系变化
+- **示例展示**：首页展示红楼梦人物关系图谱示例
 
 ## 技术栈
 
 - **后端**: Node.js + Express + TypeScript + Prisma ORM
 - **数据库**: SQLite（开发）/ PostgreSQL（生产）
-- **前端**: React + TypeScript + Vite + Tailwind CSS + D3.js
+- **前端**: React + TypeScript + Vite + Tailwind CSS + D3.js + Framer Motion
+- **图标**: Phosphor Icons（无 emoji）
+- **字体**: Outfit（Google Fonts）
+- **配色**: Teal/Cyan 强调色，Slate 中性色
 - **AI**: OpenAI 兼容接口（支持任意兼容的 LLM 服务）
 - **文件解析**: epub（EPUB 解析）+ 正则（TXT 章节切分）
 
@@ -73,10 +77,12 @@ npm run dev
 ### 5. 使用
 
 1. 打开 http://localhost:7300
-2. 上传 EPUB 或 TXT 文件
-3. 等待 AI 逐章分析（大文件需要一些时间）
-4. 拖动时间轴查看不同章节的人物关系
-5. 点击人物节点查看详情
+2. 查看首页红楼梦示例图谱
+3. 上传 EPUB 或 TXT 文件
+4. 等待 AI 逐章分析（大文件需要一些时间）
+5. 拖动时间轴查看不同章节的人物关系
+6. 点击人物节点查看详情
+7. 点击全屏按钮放大查看图谱
 
 ## 项目结构
 
@@ -101,11 +107,21 @@ book-graph/
 │   ├── src/
 │   │   ├── App.tsx         # 主应用组件
 │   │   ├── components/     # UI 组件
+│   │   │   ├── Header.tsx           # 头部导航
+│   │   │   ├── FileUpload.tsx       # 文件上传
+│   │   │   ├── GraphVisualization.tsx     # 图谱可视化
+│   │   │   ├── DemoGraphVisualization.tsx # 示例图谱
+│   │   │   ├── TimelineSlider.tsx   # 时间轴滑块
+│   │   │   ├── CharacterList.tsx    # 人物列表
+│   │   │   ├── CharacterDetail.tsx  # 人物详情弹窗
 │   │   ├── hooks/          # React Hooks
+│   │   │   └── useApi.ts   # API 客户端
 │   │   └── types/          # 类型定义
+│   ├── tailwind.config.js  # Tailwind 配置（自定义 accent 色）
 │   └── package.json
 ├── uploads/                # 上传文件临时目录（gitignored）
 ├── PLAN.md                 # 产品设计文档
+├── CLAUDE.md               # Claude Code 开发指南
 └── README.md
 ```
 
@@ -122,20 +138,29 @@ book-graph/
 | chapter_characters | 章节人物关联 |
 | chapter_relations | 章节级关系 |
 | book_relations | 全局关系（合并视图） |
-| analysis_tasks | 分析任务状态 |
+| analysis_tasks | 分析任务状态（完成后删除） |
 
 ## API 接口
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/upload` | 上传并分析电子书 |
-| GET | `/api/tasks` | 获取分析任务列表 |
+| GET | `/api/tasks` | 获取活跃分析任务列表（不含已完成） |
 | GET | `/api/tasks/:id` | 获取单个任务状态 |
-| GET | `/api/books` | 获取已分析书籍列表 |
+| GET | `/api/books` | 获取已分析书籍列表（含人物/关系数量） |
 | GET | `/api/books/:id` | 获取书籍详细信息 |
 | GET | `/api/books/:id/graph?chapter=N` | 获取截至第 N 章的图谱数据 |
 | GET | `/api/books/:id/characters/:name?chapter=N` | 获取人物详情（按章节过滤） |
 | DELETE | `/api/books/:id` | 删除书籍数据 |
+
+## 前端设计规范
+
+- **字体**: Outfit，不使用 Inter
+- **配色**: Teal/Cyan 强调色，避免 AI Purple/Blue
+- **图标**: Phosphor Icons，不使用 emoji
+- **布局**: 非对称布局，避免居中三卡片
+- **动效**: Framer Motion 弹簧物理动画
+- **玻璃态**: 模糊背景 + 内发光边框
 
 ## 切换到 PostgreSQL
 
