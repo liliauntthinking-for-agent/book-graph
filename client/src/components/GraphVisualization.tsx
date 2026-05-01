@@ -35,7 +35,8 @@ function renderGraph(
   onSelectCharacter: (name: string | null) => void,
   getRoleColor: (role: string) => string,
   getWeightSize: (weight: number) => number,
-  isDemo: boolean = false
+  isDemo: boolean = false,
+  isFullscreen: boolean = false
 ): d3.Simulation<NodeDatum, LinkDatum> {
   const svg = d3.select(svgElement);
   const width = svgElement.clientWidth;
@@ -77,11 +78,16 @@ function renderGraph(
     }
   }
 
+  // 根据容器大小和模式动态调整参数
+  const linkDistance = isFullscreen ? Math.min(width, height) * 0.25 : 180;
+  const chargeStrength = isFullscreen ? -800 : -600;
+  const collisionRadius = isFullscreen ? 40 : 25;
+
   const simulation = d3.forceSimulation<NodeDatum>(nodes)
-    .force('link', d3.forceLink<NodeDatum, LinkDatum>(links).id(d => d.id).distance(120))
-    .force('charge', d3.forceManyBody().strength(-400))
+    .force('link', d3.forceLink<NodeDatum, LinkDatum>(links).id(d => d.id).distance(linkDistance))
+    .force('charge', d3.forceManyBody().strength(chargeStrength))
     .force('center', d3.forceCenter(width / 2, height / 2))
-    .force('collision', d3.forceCollide<NodeDatum>().radius(d => d.radius + 15));
+    .force('collision', d3.forceCollide<NodeDatum>().radius(d => d.radius + collisionRadius));
 
   const linkGroup = svg.append('g').attr('class', 'links');
   const link = linkGroup
@@ -272,7 +278,8 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       onSelectCharacter,
       getRoleColor,
       getWeightSize,
-      isDemo
+      isDemo,
+      false // not fullscreen
     );
 
     return () => {
@@ -297,7 +304,8 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       onSelectCharacter,
       getRoleColor,
       getWeightSizeFullscreen,
-      isDemo
+      isDemo,
+      true // fullscreen
     );
 
     return () => {
