@@ -488,96 +488,106 @@ function App() {
                 )}
               </AnimatePresence>
 
-              {/* Book History - Rich layout even for single book */}
-              <AnimatePresence>
-                {bookHistory.length > 0 && (
-                  <motion.section
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                  >
-                    <div className="flex items-center justify-between mb-6">
-                      <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                        <BookOpen size={24} weight="duotone" className="text-teal-500" />
-                        已分析的书籍
-                      </h2>
-                      <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
-                        {bookHistory.length} 本
-                      </span>
-                    </div>
+              {/* Book History - Always show this section */}
+              <motion.section
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mt-12"
+              >
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
+                    <BookOpen size={24} weight="duotone" className="text-teal-500" />
+                    已分析的书籍
+                  </h2>
+                  <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                    {bookHistory.length} 本
+                  </span>
+                </div>
 
-                    {/* Rich card layout */}
-                    <div className={`grid gap-6 ${bookHistory.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
-                      {bookHistory.map((book, i) => (
-                        <motion.div
-                          key={book.id}
-                          initial={{ opacity: 0, y: 20 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: i * 0.1 }}
-                          whileHover={{ y: -2 }}
-                          onClick={() => handleSelectHistoryBook(book.id)}
-                          className="bg-white rounded-xl border border-slate-200 cursor-pointer group hover:border-slate-300 hover:shadow-md transition-all"
-                        >
-                          {/* Content */}
-                          <div className="p-4">
-                            {/* Header */}
-                            <div className="flex items-start gap-3 mb-3">
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
-                                <BookOpen size={20} weight="duotone" className="text-slate-400 group-hover:text-teal-500" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <h3 className="font-medium text-slate-900 mb-0.5 truncate group-hover:text-teal-700 transition-colors">
-                                  {book.title}
-                                </h3>
-                                <span className="text-xs text-slate-400">
-                                  {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
-                                </span>
-                              </div>
+                {bookHistory.length === 0 ? (
+                  /* Empty state */
+                  <div className="bg-slate-50 rounded-xl p-8 text-center border border-slate-200">
+                    <motion.div
+                      animate={{ y: [0, -5, 0] }}
+                      transition={{ duration: 2, repeat: Infinity }}
+                    >
+                      <BookOpen size={48} weight="duotone" className="mx-auto mb-4 text-slate-300" />
+                    </motion.div>
+                    <p className="text-slate-500 mb-2">还没有分析任何书籍</p>
+                    <p className="text-sm text-slate-400">上传一本电子书开始探索人物关系</p>
+                  </div>
+                ) : (
+                  /* Book cards */
+                  <div className={`grid gap-6 ${bookHistory.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+                    {bookHistory.map((book, i) => (
+                      <motion.div
+                        key={book.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: i * 0.1 }}
+                        whileHover={{ y: -2 }}
+                        onClick={() => handleSelectHistoryBook(book.id)}
+                        className="bg-white rounded-xl border border-slate-200 cursor-pointer group hover:border-slate-300 hover:shadow-md transition-all"
+                      >
+                        {/* Content */}
+                        <div className="p-4">
+                          {/* Header */}
+                          <div className="flex items-start gap-3 mb-3">
+                            <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
+                              <BookOpen size={20} weight="duotone" className="text-slate-400 group-hover:text-teal-500" />
                             </div>
-
-                            {/* Stats */}
-                            <div className="grid grid-cols-3 gap-2 mb-3">
-                              <div className="text-center py-2 rounded-lg bg-slate-50">
-                                <div className="text-lg font-bold text-slate-900">
-                                  {book.characterCount || '--'}
-                                </div>
-                                <div className="text-xs text-slate-500">人物</div>
-                              </div>
-                              <div className="text-center py-2 rounded-lg bg-slate-50">
-                                <div className="text-lg font-bold text-slate-900">
-                                  {book.relationCount || '--'}
-                                </div>
-                                <div className="text-xs text-slate-500">关系</div>
-                              </div>
-                              <div className="text-center py-2 rounded-lg bg-slate-50">
-                                <div className="text-lg font-bold text-slate-900">
-                                  {book.totalChapters}
-                                </div>
-                                <div className="text-xs text-slate-500">章节</div>
-                              </div>
-                            </div>
-
-                            {/* Footer */}
-                            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                              <button
-                                onClick={(e) => handleDeleteBook(book.id, e)}
-                                className="flex items-center gap-1 px-2 py-1 text-xs text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
-                              >
-                                <Trash size={14} />
-                                删除
-                              </button>
-                              <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm font-medium group-hover:bg-teal-50 group-hover:text-teal-700 transition-colors">
-                                查看
-                                <ArrowRight size={14} weight="duotone" />
-                              </div>
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-medium text-slate-900 mb-0.5 truncate group-hover:text-teal-700 transition-colors">
+                                {book.title}
+                              </h3>
+                              <span className="text-xs text-slate-400">
+                                {book.createdAt ? new Date(book.createdAt).toLocaleDateString('zh-CN') : ''}
+                              </span>
                             </div>
                           </div>
-                        </motion.div>
-                      ))}
-                    </div>
-                  </motion.section>
+
+                          {/* Stats */}
+                          <div className="grid grid-cols-3 gap-2 mb-3">
+                            <div className="text-center py-2 rounded-lg bg-slate-50">
+                              <div className="text-lg font-bold text-slate-900">
+                                {book.characterCount || '--'}
+                              </div>
+                              <div className="text-xs text-slate-500">人物</div>
+                            </div>
+                            <div className="text-center py-2 rounded-lg bg-slate-50">
+                              <div className="text-lg font-bold text-slate-900">
+                                {book.relationCount || '--'}
+                              </div>
+                              <div className="text-xs text-slate-500">关系</div>
+                            </div>
+                            <div className="text-center py-2 rounded-lg bg-slate-50">
+                              <div className="text-lg font-bold text-slate-900">
+                                {book.totalChapters}
+                              </div>
+                              <div className="text-xs text-slate-500">章节</div>
+                            </div>
+                          </div>
+
+                          {/* Footer */}
+                          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                            <button
+                              onClick={(e) => handleDeleteBook(book.id, e)}
+                              className="flex items-center gap-1 px-2 py-1 text-xs text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                            >
+                              <Trash size={14} />
+                              删除
+                            </button>
+                            <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm font-medium group-hover:bg-teal-50 group-hover:text-teal-700 transition-colors">
+                              查看
+                              <ArrowRight size={14} weight="duotone" />
+                            </div>
+                          </div>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
                 )}
-              </AnimatePresence>
+              </motion.section>
             </motion.div>
           ) : (
             <motion.div
