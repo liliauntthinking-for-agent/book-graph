@@ -21,15 +21,14 @@ model Book {
   chapters      Chapter[]
   characters    Character[]
   bookRelations BookRelation[]
-  analysisTask  AnalysisTask?
 
   @@index([createdAt])
 }
 
-// ==================== 分析任务 ====================
+// ==================== 分析任务（独立，无外键）====================
 model AnalysisTask {
   id               String   @id @default(uuid())
-  bookId           String   @unique
+  bookId           String   @unique // 对应 Book.id，但无外键约束
   title            String
   status           String   // pending, parsing, analyzing, building, completed, failed
   progress         Int      @default(0)
@@ -38,8 +37,6 @@ model AnalysisTask {
   analyzedChapters Int      @default(0)
   error            String?
   createdAt        DateTime @default(now())
-
-  book             Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@index([status])
 }
