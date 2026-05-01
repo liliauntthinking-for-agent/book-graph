@@ -218,6 +218,7 @@ function App() {
     <div className="min-h-[100dvh] bg-slate-50">
       <Header
         bookTitle={bookInfo?.title || null}
+        currentView={view}
         onUploadNew={() => {
           setView('upload');
           setBookInfo(null);
@@ -225,6 +226,8 @@ function App() {
           setRelations([]);
           setSelectedCharacter(null);
           setCharacterDetail(null);
+          // 滚动到顶部
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
 

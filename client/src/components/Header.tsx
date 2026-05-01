@@ -1,12 +1,15 @@
 import { motion } from 'framer-motion';
-import { BookOpen, Upload } from '@phosphor-icons/react';
+import { BookOpen, Upload, House } from '@phosphor-icons/react';
 
 interface HeaderProps {
   bookTitle: string | null;
   onUploadNew: () => void;
+  currentView?: 'upload' | 'graph';
 }
 
-export const Header: React.FC<HeaderProps> = ({ bookTitle, onUploadNew }) => {
+export const Header: React.FC<HeaderProps> = ({ bookTitle, onUploadNew, currentView = 'upload' }) => {
+  const isInUploadView = currentView === 'upload';
+
   return (
     <motion.header
       initial={{ y: -10, opacity: 0 }}
@@ -46,10 +49,23 @@ export const Header: React.FC<HeaderProps> = ({ bookTitle, onUploadNew }) => {
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={onUploadNew}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-500 to-cyan-500 text-white text-sm font-medium rounded-lg shadow-sm hover:shadow-md transition-shadow"
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg shadow-sm hover:shadow-md transition-all ${
+                isInUploadView
+                  ? 'bg-slate-100 text-slate-700'
+                  : 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white'
+              }`}
             >
-              <Upload size={16} weight="duotone" />
-              上传新书
+              {isInUploadView ? (
+                <>
+                  <House size={16} weight="duotone" />
+                  回到首页
+                </>
+              ) : (
+                <>
+                  <Upload size={16} weight="duotone" />
+                  上传新书
+                </>
+              )}
             </motion.button>
           </div>
         </div>
