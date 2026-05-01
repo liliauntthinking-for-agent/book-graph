@@ -110,12 +110,10 @@ async function runAnalysisTask(bookId: string, filePath: string) {
 
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : '未知错误';
-    await db.updateAnalysisTask(bookId, {
-      status: 'failed',
-      error: errorMsg,
-      message: `分析失败: ${errorMsg}`,
-    });
     console.error(`[${bookId}] 分析失败:`, error);
+
+    // 删除任务记录（失败也删除，让前端停止轮询）
+    await db.deleteAnalysisTask(bookId);
 
     // 删除上传文件
     if (fs.existsSync(filePath)) {

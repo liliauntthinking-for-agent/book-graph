@@ -85,6 +85,7 @@ function App() {
   const [characterDetail, setCharacterDetail] = useState<CharacterDetailType | null>(null);
   const [bookHistory, setBookHistory] = useState<BookInfo[]>([]);
   const [analysisTasks, setAnalysisTasks] = useState<AnalysisTask[]>([]);
+  const [failedTaskInfo, setFailedTaskInfo] = useState<{ bookId: string; title: string } | null>(null);
 
   const { error, getGraphData, getBook, getBooks, getTasks, deleteBook } = useApi();
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -117,27 +118,43 @@ function App() {
     const pollTasks = async () => {
       try {
         const tasks = await getTasks();
-        const prevCount = analysisTasks.length;
+        const prevTaskIds = new Set(analysisTasks.map(t => t.bookId));
         setAnalysisTasks(tasks);
 
-        // 任务列表变空了，说明所有任务都完成了
-        if (tasks.length === 0 && prevCount > 0) {
+        // 检查哪些任务消失了（完成或失败）
+        const disappearedTasks = analysisTasks.filter(t => !tasks.some(nt => nt.bookId === t.bookId));
+
+        if (disappearedTasks.length > 0) {
           // 停止轮询
           if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
           }
+
           // 刷新书籍列表
           const books = await getBooks();
           setBookHistory(books);
+
+          // 检查是否有失败的任务（消失但没有产生书籍数据）
+          for (const disappeared of disappearedTasks) {
+            const hasBook = books.some(b => b.id === disappeared.bookId);
+            if (!hasBook) {
+              // 完全失败，设置失败提示
+              setFailedTaskInfo({ bookId: disappeared.bookId, title: disappeared.title });
+            }
+          }
           return;
         }
 
-        // 检查是否有刚完成的任务（后端可能短暂返回 completed 状态）
-        const completedTask = tasks.find(t => t.status === 'completed');
-        if (completedTask) {
+        // 如果任务列表变空
+        if (tasks.length === 0) {
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+          }
           const books = await getBooks();
           setBookHistory(books);
+          return;
         }
       } catch (err) {
         console.error('轮询任务失败:', err);
@@ -152,7 +169,7 @@ function App() {
         pollIntervalRef.current = null;
       }
     };
-  }, [analysisTasks.length, analysisTasks, getTasks, getBooks]);
+  }, [analysisTasks, getTasks, getBooks]);
 
   const handleDeleteBook = useCallback(async (bookId: string, event: React.MouseEvent) => {
     event.stopPropagation();
@@ -446,6 +463,36 @@ function App() {
                   </motion.div>
                 </div>
               </motion.section>
+
+              {/* 失败提示 */}
+              <AnimatePresence>
+                {failedTaskInfo && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="mb-8 p-4 rounded-xl bg-rose-50 border border-rose-200"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <WarningCircle size={24} weight="fill" className="text-rose-500" />
+                        <div>
+                          <h3 className="font-medium text-rose-900">分析失败</h3>
+                          <p className="text-sm text-rose-700">
+                            「{failedTaskInfo.title}」分析过程中出现错误，请检查文件格式后重新上传
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setFailedTaskInfo(null)}
+                        className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-100 rounded-lg transition-colors"
+                      >
+                        <X size={20} />
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Analysis Tasks */}
               <AnimatePresence>
