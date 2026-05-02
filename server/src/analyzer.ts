@@ -584,7 +584,6 @@ export async function analyzeChapters(
     }
   }
 
-  const errors: string[] = [];
   const startChapter = options?.startChapter || 0;
 
   // 过滤要分析的章节（从 startChapter 开始）
@@ -603,9 +602,7 @@ export async function analyzeChapters(
 
   console.log(`共 ${chapters.length} 章，从第 ${startChapter} 章开始，需分析 ${chaptersToAnalyze.length} 章，划分为 ${totalBatches} 个批次`);
 
-  const MAX_FAILURES = 3;
-  let consecutiveFailures = 0;
-  let lastFailedChapter = startChapter;
+  let failedChapter = startChapter;
 
   for (let batch = 0; batch < totalBatches; batch++) {
     const batchChapters = batches[batch];
@@ -674,20 +671,15 @@ export async function analyzeChapters(
         await options.onSaveBatch(results.slice(-batchResults.length));
       }
 
-      consecutiveFailures = 0;
-      lastFailedChapter = lastIndex + 1;
+      failedChapter = lastIndex + 1;
       console.log(`  ✓ 本批提取 ${batchResults.length} 章数据，累计 ${allCharacters.size} 个人物，${relationMap.size} 个关系`);
     } catch (error) {
-      consecutiveFailures++;
-      lastFailedChapter = firstIndex;
+      failedChapter = firstIndex;
       const errorMsg = error instanceof Error ? error.message : String(error);
-      errors.push(`批次 ${batch + 1} 失败: ${errorMsg}`);
-      console.error(`批次 ${batch + 1} 分析失败 (${consecutiveFailures}/${MAX_FAILURES}):`, error);
+      console.error(`批次 ${batch + 1} 分析失败:`, error);
 
-      if (consecutiveFailures >= MAX_FAILURES) {
-        // 返回失败信息，包含已分析的章数
-        throw new Error(`分析在第 ${lastFailedChapter} 章失败。已成功分析 ${results.length + startChapter} 章。原因: ${errorMsg}`);
-      }
+      // 一次失败就停止，立即抛出错误
+      throw new Error(`分析在第 ${failedChapter} 章失败。已成功分析 ${results.length + startChapter} 章。原因: ${errorMsg}`);
     }
 
     // 更新进度
@@ -700,10 +692,6 @@ export async function analyzeChapters(
     if (batch < totalBatches - 1) {
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
-  }
-
-  if (errors.length > 0) {
-    console.log(`分析完成，但有 ${errors.length} 个批次失败:`, errors);
   }
 
   return results;

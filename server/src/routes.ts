@@ -76,9 +76,13 @@ async function runAnalysisTask(bookId: string, filePath: string, startChapter?: 
     const existingBook = await db.getBook(bookId);
     let analyzedCount = 0;
 
+    // 分析阶段
+    const chaptersToAnalyze = chapters.slice(0, 100); // 限制前100章
+    const effectiveTotalChapters = chaptersToAnalyze.length; // 实际分析的章节数
+
     if (!existingBook) {
-      // 创建书籍记录（提前创建，用于增量保存）
-      await db.createBook({ id: bookId, title, totalChapters: chapters.length });
+      // 创建书籍记录（使用实际分析的章节数）
+      await db.createBook({ id: bookId, title, totalChapters: effectiveTotalChapters });
     } else {
       // 断点续传：获取已分析的章节数和上下文
       analyzedCount = await db.getAnalyzedChaptersCount(bookId);
@@ -87,8 +91,6 @@ async function runAnalysisTask(bookId: string, filePath: string, startChapter?: 
       console.log(`[${bookId}] 断点续传：已分析 ${analyzedCount} 章`);
     }
 
-    // 分析阶段
-    const chaptersToAnalyze = chapters.slice(0, 100); // 限制前100章
     const effectiveStart = startChapter || analyzedCount;
 
     if (effectiveStart >= chaptersToAnalyze.length) {
@@ -115,7 +117,9 @@ async function runAnalysisTask(bookId: string, filePath: string, startChapter?: 
               char.role,
               char.aliases || [],
               char.description || '',
-              analysis.chapterIndex
+              analysis.chapterIndex,
+              analysis.chapterTitle,
+              analysis.chapter_summary || ''
             );
             characterIdMap.set(char.name, charId);
           }

@@ -578,11 +578,13 @@ export async function upsertCharacter(
   role: string,
   aliases: string[],
   description: string,
-  chapterIndex: number
+  chapterIndex: number,
+  chapterTitle: string,
+  chapterSummary: string
 ): Promise<string> {
   const existing = await prisma.character.findUnique({
     where: { bookId_name: { bookId, name } },
-    include: { aliases: true, descriptions: true },
+    include: { aliases: true, descriptions: true, appearances: true },
   });
 
   if (existing) {
@@ -625,6 +627,18 @@ export async function upsertCharacter(
       });
     }
 
+    // 添加出场记录（如果该章节还没有记录）
+    if (!existing.appearances.some(a => a.chapterIndex === chapterIndex)) {
+      await prisma.characterAppearance.create({
+        data: {
+          characterId: existing.id,
+          chapterIndex,
+          chapterTitle,
+          summary: chapterSummary,
+        },
+      });
+    }
+
     return existing.id;
   } else {
     // 创建新人物
@@ -658,6 +672,16 @@ export async function upsertCharacter(
         },
       });
     }
+
+    // 添加出场记录
+    await prisma.characterAppearance.create({
+      data: {
+        characterId: character.id,
+        chapterIndex,
+        chapterTitle,
+        summary: chapterSummary,
+      },
+    });
 
     return character.id;
   }
